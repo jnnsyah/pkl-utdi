@@ -26,7 +26,7 @@
 {#if open}
 	<div
 		transition:fade={{ duration: 180 }}
-		class="fixed inset-0 z-50 flex justify-end bg-zinc-950/20"
+		class="fixed inset-0 z-50 flex justify-end bg-zinc-950/25 backdrop-blur-[1px]"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="drawer-title"
@@ -38,7 +38,7 @@
 			onclick={onClose}
 		></button>
 		<div
-			transition:fly={{ x: 384, duration: 200, easing: cubicOut }}
+			transition:fly={{ x: 448, duration: 220, easing: cubicOut }}
 			class="relative z-10 flex h-full w-full max-w-md flex-col border-l border-zinc-200 bg-white shadow-sm"
 		>
 			<div class="flex items-start justify-between gap-4 border-b border-zinc-200 px-5 py-4">

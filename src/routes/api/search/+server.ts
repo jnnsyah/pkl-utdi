@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, ilike, or } from 'drizzle-orm';
+import { and, eq, gte, ilike, lte, ne, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { users, schools, studentProfiles, pklPlacements, schoolBatches } from '$lib/server/db/schema';
 import type { RequestHandler } from './$types';
@@ -16,13 +16,14 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 
 	const pattern = `%${raw}%`;
 	const isAdmin = locals.user.role === 'ADMIN';
+	const todayIso = new Date().toISOString().slice(0, 10);
 
 	const studentRows = await db
 		.select({
 			id: studentProfiles.id,
 			nama: users.nama,
 			email: users.email,
-			kodePkl: studentProfiles.kodePkl,
+			nisn: studentProfiles.nisn,
 			schoolNama: schools.nama
 		})
 		.from(studentProfiles)
@@ -35,10 +36,16 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 				or(
 					ilike(users.nama, pattern),
 					ilike(users.email, pattern),
-					ilike(studentProfiles.kodePkl, pattern),
+					ilike(studentProfiles.nisn, pattern),
 					ilike(schools.nama, pattern)
 				),
-				isAdmin ? undefined : eq(schoolBatches.status, 'Berjalan')
+				isAdmin
+					? undefined
+					: and(
+							ne(schoolBatches.status, 'Batal'),
+							lte(schoolBatches.tglMulai, todayIso),
+							gte(schoolBatches.tglSelesai, todayIso)
+						)
 			)
 		)
 		.limit(8);
@@ -85,7 +92,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 				id: r.id,
 				title: r.nama,
 				subtitle: `${r.schoolNama} · ${r.email}`,
-				meta: r.kodePkl
+				meta: r.nisn ?? undefined
 			})),
 		...schoolRows.map((r) => ({
 			type: 'school' as const,

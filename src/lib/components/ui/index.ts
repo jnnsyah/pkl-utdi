@@ -7,6 +7,7 @@ export { default as Badge } from './Badge.svelte';
 export { default as StatusDot } from './StatusDot.svelte';
 export { default as Skeleton } from './Skeleton.svelte';
 export { default as TableSkeleton } from './TableSkeleton.svelte';
+export { default as Pagination } from './Pagination.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as Modal } from './Modal.svelte';
 export { default as Drawer } from './Drawer.svelte';

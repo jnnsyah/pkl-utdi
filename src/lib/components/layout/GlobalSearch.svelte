@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { Search, X, Building2, Users, UserCheck } from 'lucide-svelte';
 
 	interface SearchResultItem {
@@ -94,7 +95,7 @@
 					type="text"
 					value={query}
 					oninput={(e) => handleInput(e.currentTarget.value)}
-					placeholder="Cari nama siswa, kode PKL, email, sekolah, atau NIM mentor..."
+					placeholder="Cari nama siswa, NISN, email, sekolah, atau NIM mentor..."
 					class="w-full bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
 				/>
 				<button
@@ -121,28 +122,55 @@
 				{:else}
 					<ul class="space-y-0.5">
 						{#each results as item (`${item.type}-${item.id}`)}
-							<li class="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-zinc-50">
-								<div class="flex min-w-0 items-center gap-2.5">
-									{#if item.type === 'student'}
-										<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-									{:else if item.type === 'school'}
-										<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-									{:else}
-										<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-									{/if}
-									<div class="min-w-0">
-										<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
-										<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
+							<li>
+								{#if item.type === 'school'}
+									<button
+										type="button"
+										onclick={() => {
+											onClose();
+											goto(`/sekolah/${item.id}`);
+										}}
+										class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
+									>
+										<div class="flex min-w-0 items-center gap-2.5">
+											<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											<div class="min-w-0">
+												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
+												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
+											</div>
+										</div>
+										<div class="flex shrink-0 items-center gap-2">
+											{#if item.meta}
+												<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
+											{/if}
+											<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
+												{typeLabels[item.type]}
+											</span>
+										</div>
+									</button>
+								{:else}
+									<div class="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-zinc-50">
+										<div class="flex min-w-0 items-center gap-2.5">
+											{#if item.type === 'student'}
+												<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											{:else}
+												<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											{/if}
+											<div class="min-w-0">
+												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
+												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
+											</div>
+										</div>
+										<div class="flex shrink-0 items-center gap-2">
+											{#if item.meta}
+												<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
+											{/if}
+											<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
+												{typeLabels[item.type]}
+											</span>
+										</div>
 									</div>
-								</div>
-								<div class="flex shrink-0 items-center gap-2">
-									{#if item.meta}
-										<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
-									{/if}
-									<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
-										{typeLabels[item.type]}
-									</span>
-								</div>
+								{/if}
 							</li>
 						{/each}
 					</ul>

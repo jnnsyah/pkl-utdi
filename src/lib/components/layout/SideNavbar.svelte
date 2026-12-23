@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { animate, stagger } from 'animejs';
 	import {
 		LayoutDashboard,
 		Building2,
 		Layers,
+		GraduationCap,
 		Users,
 		UserCheck,
-		Database,
 		ScrollText,
 		Search,
 		LogOut,
@@ -42,18 +40,17 @@
 	let collapsed = $state(false);
 	let hovered = $state(false);
 	let mobileOpen = $state(false);
-	let navListEl: HTMLElement | undefined = $state();
 
 	const isCollapsed = $derived(collapsed && !hovered);
 	const isHoverExpanded = $derived(collapsed && hovered);
 
 	const adminMainNav: NavItem[] = [
 		{ label: 'Ringkasan', href: '/', icon: LayoutDashboard },
-		{ label: 'Sekolah', href: '/sekolah', icon: Building2, soon: true },
-		{ label: 'Batch', href: '/batch', icon: Layers, soon: true },
+		{ label: 'Sekolah', href: '/sekolah', icon: Building2 },
+		{ label: 'Jurusan', href: '/jurusan', icon: GraduationCap },
+		{ label: 'Batch', href: '/batch', icon: Layers },
 		{ label: 'Siswa', href: '/siswa', icon: Users, soon: true },
-		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck, soon: true },
-		{ label: 'Master Data', href: '/master-data', icon: Database, soon: true }
+		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck, soon: true }
 	];
 
 	const adminSystemNav: NavItem[] = [
@@ -62,7 +59,7 @@
 
 	const mentorMainNav: NavItem[] = [
 		{ label: 'Ringkasan', href: '/', icon: LayoutDashboard },
-		{ label: 'Batch Berjalan', href: '/batch', icon: Layers, soon: true },
+		{ label: 'Batch Berjalan', href: '/batch', icon: Layers },
 		{ label: 'Siswa', href: '/siswa', icon: Users, soon: true }
 	];
 
@@ -74,21 +71,6 @@
 		if (href === '/') return pathname === '/';
 		return pathname === href || pathname.startsWith(href + '/');
 	}
-
-	onMount(() => {
-		if (navListEl) {
-			const items = navListEl.querySelectorAll('[data-nav-item]');
-			if (items.length > 0) {
-				animate(items, {
-					opacity: [0, 1],
-					translateX: [-6, 0],
-					duration: 280,
-					delay: stagger(28),
-					ease: 'outCubic'
-				});
-			}
-		}
-	});
 </script>
 
 <!-- Mobile floating trigger (no top bar on desktop) -->
@@ -181,7 +163,6 @@
 
 	<!-- Route Menu -->
 	<nav
-		bind:this={navListEl}
 		class="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-3 py-2"
 		aria-label="Menu utama"
 	>
@@ -194,13 +175,14 @@
 				Menu
 			</div>
 
-			{#each mainNav as item (item.href)}
+			{#each mainNav as item, i (item.href)}
 				{@const active = isActive(item.href)}
 				{@const Icon = item.icon}
 				{#if item.soon}
 					<div
 						data-nav-item
-						class="group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium text-zinc-400 select-none"
+						style="animation-delay: {i * 28}ms"
+						class="nav-enter group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium text-zinc-400 select-none"
 					>
 						<Icon class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
 						<span
@@ -227,9 +209,10 @@
 				{:else}
 					<a
 						data-nav-item
+						style="animation-delay: {i * 28}ms"
 						href={item.href}
 						onclick={() => (mobileOpen = false)}
-						class="group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 {active
+						class="nav-enter group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 {active
 							? 'border border-zinc-200/80 bg-white text-zinc-900 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
 							: 'border border-transparent text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'}"
 					>
@@ -275,11 +258,12 @@
 					Sistem
 				</div>
 				<div class="space-y-0.5">
-					{#each systemNav as item (item.href)}
+					{#each systemNav as item, i (item.href)}
 						{@const Icon = item.icon}
 						<div
 							data-nav-item
-							class="group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium text-zinc-400 select-none"
+							style="animation-delay: {(mainNav.length + i) * 28}ms"
+							class="nav-enter group relative flex h-8 items-center rounded-md px-2.5 text-[13px] font-medium text-zinc-400 select-none"
 						>
 							<Icon class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
 							<span
@@ -377,3 +361,20 @@
 		</div>
 	</div>
 </aside>
+
+<style>
+	@keyframes nav-enter {
+		from {
+			opacity: 0;
+			transform: translateX(-6px);
+		}
+		to {
+			opacity: 1;
+			transform: translateX(0);
+		}
+	}
+
+	.nav-enter {
+		animation: nav-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+</style>

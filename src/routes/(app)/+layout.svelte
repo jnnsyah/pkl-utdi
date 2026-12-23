@@ -12,10 +12,10 @@
 
 	const routeLabels: Record<string, string> = {
 		sekolah: 'Sekolah',
+		jurusan: 'Jurusan',
 		batch: 'Batch',
 		siswa: 'Siswa',
 		mentor: 'Mentor & User',
-		'master-data': 'Master Data',
 		'audit-log': 'Audit Log'
 	};
 
