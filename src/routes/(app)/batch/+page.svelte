@@ -14,7 +14,7 @@
 		toast
 	} from '$lib/components/ui/index.js';
 	import SchoolCombobox, { type SelectedSchool } from '$lib/components/SchoolCombobox.svelte';
-	import { formatDateId } from '$lib/batch';
+	import { formatDateId, formatDurationMonths } from '$lib/batch';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -223,7 +223,10 @@
 								</td>
 								<td class="px-4 py-2 text-zinc-800">{batch.label}</td>
 								<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">
-									{formatDateId(batch.tglMulai)} – {formatDateId(batch.tglSelesai)}
+									<div>{formatDateId(batch.tglMulai)} – {formatDateId(batch.tglSelesai)}</div>
+									<div class="font-sans text-[11px] text-zinc-500">
+										{formatDurationMonths(batch.tglMulai, batch.tglSelesai)}
+									</div>
 								</td>
 								<td class="px-4 py-2 text-right font-mono font-medium text-zinc-900 tabular-nums">
 									<span class="inline-flex items-center justify-end gap-1">

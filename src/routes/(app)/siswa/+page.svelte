@@ -12,6 +12,7 @@
 		StatusDot,
 		toast
 	} from '$lib/components/ui/index.js';
+	import { formatDurationMonths } from '$lib/batch';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -264,7 +265,9 @@
 									>
 										{s.schoolNama}
 									</a>
-									<div class="text-[11px] text-zinc-500">{s.batchLabel}</div>
+									<div class="text-[11px] text-zinc-500">
+										{s.batchLabel} · {formatDurationMonths(s.batchTglMulai, s.batchTglSelesai)}
+									</div>
 								</td>
 								<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">
 									{s.nisn ?? '—'}
@@ -301,7 +304,9 @@
 <Drawer
 	bind:open={drawerOpen}
 	title={editing ? `Edit Siswa · ${editing.nama}` : 'Edit Siswa'}
-	subtitle={editing ? `${editing.schoolNama} · ${editing.batchLabel}` : ''}
+	subtitle={editing
+		? `${editing.schoolNama} · ${editing.batchLabel} · ${formatDurationMonths(editing.batchTglMulai, editing.batchTglSelesai)}`
+		: ''}
 	onClose={() => (drawerOpen = false)}
 >
 	{#if editing}

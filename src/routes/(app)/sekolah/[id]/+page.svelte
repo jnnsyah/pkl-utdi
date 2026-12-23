@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ArrowLeft, ArrowUpDown, ArrowUpRight, Users } from 'lucide-svelte';
+	import { ArrowUpDown, ArrowUpRight, Users } from 'lucide-svelte';
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { StatusDot } from '$lib/components/ui/index.js';
 	import { formatDateId } from '$lib/batch';
 	import type { PageData } from './$types';
@@ -42,13 +43,7 @@
 
 <div class="space-y-6">
 	<div>
-		<a
-			href="/sekolah"
-			class="inline-flex items-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-900"
-		>
-			<ArrowLeft class="h-3.5 w-3.5" strokeWidth={1.5} />
-			Kembali ke Sekolah
-		</a>
+		<BackLink fallback="/sekolah" fallbackLabel="Sekolah" />
 	</div>
 
 	<div data-page-header class="border-b border-zinc-200 pb-5">

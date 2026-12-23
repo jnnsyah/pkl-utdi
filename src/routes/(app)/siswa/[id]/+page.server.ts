@@ -55,9 +55,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		.where(eq(pklPlacements.studentId, student.id))
 		.orderBy(desc(schoolBatches.tglMulai));
 
+	const todayIso = new Date().toISOString().slice(0, 10);
 	const placements = rawPlacements.map((p) => ({
 		...p,
-		batchStatus: deriveBatchStatus(p.tglMulai, p.tglSelesai, p.batchStatus),
+		batchStatus: deriveBatchStatus(p.tglMulai, p.tglSelesai, p.batchStatus, todayIso),
 		batchLabel: formatBatchLabel(p.tglMulai, p.catatanLabel)
 	}));
 

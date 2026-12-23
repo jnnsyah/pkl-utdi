@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { ArrowLeft, Upload, Download, UserPlus } from 'lucide-svelte';
+	import { Upload, Download, UserPlus } from 'lucide-svelte';
+	import BackLink from '$lib/components/BackLink.svelte';
 	import {
 		Button,
 		Drawer,
@@ -12,7 +13,7 @@
 		StatusDot,
 		toast
 	} from '$lib/components/ui/index.js';
-	import { formatDateId } from '$lib/batch';
+	import { formatDateId, formatDurationMonths } from '$lib/batch';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -123,13 +124,7 @@
 
 <div class="space-y-6">
 	<div>
-		<a
-			href="/batch"
-			class="inline-flex items-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-900"
-		>
-			<ArrowLeft class="h-3.5 w-3.5" strokeWidth={1.5} />
-			Kembali ke Batch
-		</a>
+		<BackLink fallback="/batch" fallbackLabel="Batch" />
 	</div>
 
 	<div data-page-header class="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-5">
@@ -144,6 +139,8 @@
 				<span class="font-mono tabular-nums">
 					{formatDateId(data.batch.tglMulai)} – {formatDateId(data.batch.tglSelesai)}
 				</span>
+				<span class="text-zinc-300">·</span>
+				<span class="tabular-nums">{formatDurationMonths(data.batch.tglMulai, data.batch.tglSelesai)}</span>
 				{#if data.batch.schoolKota}
 					<span class="text-zinc-300">·</span>
 					<span>{data.batch.schoolKota}</span>

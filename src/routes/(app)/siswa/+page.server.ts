@@ -101,6 +101,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				userId: users.id,
 				batchId: schoolBatches.id,
 				batchTglMulai: schoolBatches.tglMulai,
+				batchTglSelesai: schoolBatches.tglSelesai,
 				batchCatatanLabel: schoolBatches.catatanLabel,
 				schoolId: schools.id,
 				schoolNama: schools.nama,

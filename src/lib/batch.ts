@@ -39,3 +39,23 @@ export function deriveBatchStatus(
 export function batchYearFromDate(tglMulai: string): string {
 	return tglMulai.slice(0, 4);
 }
+
+const DAY_MS = 86_400_000;
+
+export function daysBetweenIso(fromIso: string, toIso: string): number {
+	return Math.round(
+		(Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / DAY_MS
+	);
+}
+
+export function formatDurationMonths(
+	tglMulai: string | null | undefined,
+	tglSelesai: string | null | undefined
+): string {
+	if (!tglMulai || !tglSelesai) return '—';
+	const days = daysBetweenIso(tglMulai, tglSelesai) + 1;
+	if (!Number.isFinite(days) || days <= 0) return '—';
+	if (days < 28) return `${days} hari`;
+	const months = Math.round(days / 30.4375);
+	return `${months} bulan`;
+}

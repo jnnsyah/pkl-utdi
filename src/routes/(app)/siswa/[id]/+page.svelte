@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { ArrowLeft, ArrowUpRight } from 'lucide-svelte';
+	import { ArrowUpRight } from 'lucide-svelte';
+	import BackLink from '$lib/components/BackLink.svelte';
 	import { Badge, StatusDot } from '$lib/components/ui/index.js';
-	import { formatDateId } from '$lib/batch';
+	import { daysBetweenIso, formatDateId, formatDurationMonths } from '$lib/batch';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -11,6 +12,29 @@
 		if (status === 'Ditarik' || status === 'Batal') return 'danger';
 		return 'neutral';
 	}
+
+	function formatRemaining(p: PageData['placements'][number]): { text: string; tone: 'urgent' | 'muted' | 'normal' } {
+		if (p.status === 'Batal' || p.batchStatus === 'Batal') {
+			return { text: 'Dibatalkan', tone: 'muted' };
+		}
+		if (p.status === 'Ditarik') {
+			return { text: 'Ditarik', tone: 'muted' };
+		}
+		if (p.batchStatus === 'Selesai' || p.status === 'Selesai') {
+			return { text: 'Selesai', tone: 'muted' };
+		}
+		const todayIso = new Date().toISOString().slice(0, 10);
+		if (p.batchStatus === 'Terjadwal') {
+			const mulaiDalamHari = daysBetweenIso(todayIso, p.tglMulai);
+			return mulaiDalamHari <= 0
+				? { text: 'Mulai hari ini', tone: 'normal' }
+				: { text: `Mulai ${mulaiDalamHari} hari lagi`, tone: 'muted' };
+		}
+		const sisaHari = daysBetweenIso(todayIso, p.tglSelesai);
+		if (sisaHari < 0) return { text: `Lewat ${Math.abs(sisaHari)} hari`, tone: 'urgent' };
+		if (sisaHari === 0) return { text: 'Berakhir hari ini', tone: 'urgent' };
+		return { text: `${sisaHari} hari lagi`, tone: sisaHari <= 7 ? 'urgent' : 'normal' };
+	}
 </script>
 
 <svelte:head>
@@ -19,13 +43,7 @@
 
 <div class="max-w-3xl space-y-6">
 	<div>
-		<a
-			href="/siswa"
-			class="inline-flex items-center gap-1.5 text-xs text-zinc-500 transition-colors hover:text-zinc-900"
-		>
-			<ArrowLeft class="h-3.5 w-3.5" strokeWidth={1.5} />
-			Kembali ke Siswa
-		</a>
+		<BackLink fallback="/siswa" fallbackLabel="Siswa" />
 	</div>
 
 	<div data-page-header class="border-b border-zinc-200 pb-5">
@@ -56,25 +74,63 @@
 	</div>
 
 	<section class="space-y-3">
-		<h2 class="text-sm font-semibold tracking-tight text-zinc-900">Riwayat Penempatan</h2>
-		<div class="space-y-2">
-			{#each data.placements as p (p.id)}
-				<a
-					href="/batch/{p.batchId}"
-					class="group flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50/60"
-				>
-					<div>
-						<div class="inline-flex items-center gap-1 text-xs font-medium text-zinc-900">
-							<span>{p.batchLabel}</span>
-							<ArrowUpRight class="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
+		<h2 class="text-sm font-semibold tracking-tight text-zinc-900">Informasi Penempatan</h2>
+
+		{#if data.placements.length === 0}
+			<div class="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center text-xs text-zinc-500">
+				Belum ada informasi penempatan PKL.
+			</div>
+		{:else}
+			<div class="space-y-3">
+				{#each data.placements as p (p.id)}
+					{@const remaining = formatRemaining(p)}
+					<div class="rounded-lg border border-zinc-200 bg-white px-4 py-4">
+						<div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+							<a
+								href="/batch/{p.batchId}"
+								class="inline-flex items-center gap-1 text-sm font-medium text-zinc-900 hover:underline underline-offset-2"
+							>
+								<span>{p.batchLabel}</span>
+								<ArrowUpRight class="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
+							</a>
+							<StatusDot tone={toneForStatus(p.status)} label={p.status} />
 						</div>
-						<p class="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-							{formatDateId(p.tglMulai)} – {formatDateId(p.tglSelesai)}
-						</p>
+
+						<dl class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+							<div>
+								<dt class="text-[11px] font-medium text-zinc-500">Tanggal Mulai</dt>
+								<dd class="mt-0.5 font-mono text-xs text-zinc-900 tabular-nums">
+									{formatDateId(p.tglMulai)}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-[11px] font-medium text-zinc-500">Tanggal Selesai</dt>
+								<dd class="mt-0.5 font-mono text-xs text-zinc-900 tabular-nums">
+									{formatDateId(p.tglSelesai)}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-[11px] font-medium text-zinc-500">Durasi</dt>
+								<dd class="mt-0.5 text-xs font-medium text-zinc-900 tabular-nums">
+									{formatDurationMonths(p.tglMulai, p.tglSelesai)}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-[11px] font-medium text-zinc-500">Sisa Waktu</dt>
+								<dd
+									class="mt-0.5 text-xs font-medium tabular-nums {remaining.tone === 'urgent'
+										? 'text-rose-600'
+										: remaining.tone === 'muted'
+											? 'text-zinc-500'
+											: 'text-zinc-900'}"
+								>
+									{remaining.text}
+								</dd>
+							</div>
+						</dl>
 					</div>
-					<StatusDot tone={toneForStatus(p.status)} label={p.status} />
-				</a>
-			{/each}
-		</div>
+				{/each}
+			</div>
+		{/if}
 	</section>
 </div>
