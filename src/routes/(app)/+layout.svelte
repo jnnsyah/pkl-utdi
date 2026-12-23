@@ -16,7 +16,8 @@
 		batch: 'Batch',
 		siswa: 'Siswa',
 		mentor: 'Mentor & User',
-		'audit-log': 'Audit Log'
+		'audit-log': 'Audit Log',
+		profil: 'Profil'
 	};
 
 	const breadcrumbs = $derived.by(() => {

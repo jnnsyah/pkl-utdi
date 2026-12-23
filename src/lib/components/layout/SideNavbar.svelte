@@ -299,9 +299,16 @@
 			class="flex items-center {isCollapsed ? 'flex-col gap-2' : 'justify-between gap-2'}"
 		>
 			<!-- Profile -->
-			<div class="flex min-w-0 items-center {isCollapsed ? 'justify-center' : 'flex-1'}">
+			<a
+				href="/profil"
+				onclick={() => (mobileOpen = false)}
+				title={isCollapsed ? `${user.nama} (${user.role}) — Profil` : 'Buka profil'}
+				aria-label="Profil {user.nama}"
+				class="flex min-w-0 items-center rounded-md p-1 transition-colors hover:bg-zinc-200/60 {isCollapsed
+					? 'justify-center'
+					: 'flex-1'}"
+			>
 				<div
-					title={isCollapsed ? `${user.nama} (${user.role})` : undefined}
 					class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-xs font-semibold text-zinc-800"
 				>
 					{user.nama.charAt(0).toUpperCase()}
@@ -314,7 +321,7 @@
 					<p class="truncate text-xs font-medium text-zinc-900">{user.nama}</p>
 					<p class="truncate text-[10px] text-zinc-500">{user.role}</p>
 				</div>
-			</div>
+			</a>
 
 			<!-- Actions: Logout (with tooltip) + Collapse Toggle -->
 			<div class="flex shrink-0 items-center {isCollapsed ? 'flex-col gap-1.5' : 'gap-1'}">

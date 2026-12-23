@@ -6,6 +6,7 @@
 		Drawer,
 		EmptyState,
 		Input,
+		Modal,
 		Pagination,
 		Select,
 		StatusDot,
@@ -31,6 +32,7 @@
 
 	let addOpen = $state(false);
 	let importOpen = $state(false);
+	let cancelOpen = $state(false);
 	let submitting = $state(false);
 	let currentPage = $state(1);
 
@@ -100,6 +102,7 @@
 		if (form.success && form.message) {
 			toast.show(form.message, 'success');
 			addOpen = false;
+			cancelOpen = false;
 			if (previewRows.length === 0) {
 				importOpen = false;
 			}
@@ -150,23 +153,29 @@
 
 		{#if data.isAdmin}
 			<div class="flex flex-wrap items-center gap-2">
-				<form
-					method="POST"
-					action="?/toggleCancel"
-					use:enhance={() => {
-						return async ({ update }) => {
-							await update();
-						};
-					}}
-				>
-					<Button
-						type="submit"
-						variant={data.batch.status === 'Batal' ? 'outline' : 'ghost'}
-						size="sm"
+				{#if data.batch.status === 'Batal'}
+					<form
+						method="POST"
+						action="?/toggleCancel"
+						use:enhance={() => {
+							return async ({ update }) => {
+								await update();
+							};
+						}}
 					>
-						{data.batch.status === 'Batal' ? 'Pulihkan Batch' : 'Batalkan'}
+						<Button type="submit" variant="outline" size="sm">Pulihkan Batch</Button>
+					</form>
+				{:else}
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+						onclick={() => (cancelOpen = true)}
+					>
+						Batalkan
 					</Button>
-				</form>
+				{/if}
 
 				<Button type="button" variant="outline" size="sm" onclick={() => (importOpen = true)}>
 					<Upload class="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -451,3 +460,38 @@
 		{/if}
 	</div>
 </Drawer>
+
+<Modal
+	bind:open={cancelOpen}
+	title="Batalkan Batch"
+	description={`Yakin ingin membatalkan batch ${data.batch.schoolNama} (${data.batch.label})? Batch ini akan berstatus Batal dan disembunyikan dari mentor.`}
+	onClose={() => (cancelOpen = false)}
+>
+	<form
+		id="cancel-batch-form"
+		method="POST"
+		action="?/toggleCancel"
+		use:enhance={() => {
+			submitting = true;
+			return async ({ update }) => {
+				submitting = false;
+				await update();
+			};
+		}}
+	></form>
+
+	{#snippet footer()}
+		<Button type="button" variant="outline" size="sm" onclick={() => (cancelOpen = false)}>
+			Kembali
+		</Button>
+		<Button
+			type="submit"
+			form="cancel-batch-form"
+			variant="destructive"
+			size="sm"
+			loading={submitting}
+		>
+			Ya, Batalkan
+		</Button>
+	{/snippet}
+</Modal>
