@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import { ClipboardPaste, Eye, EyeOff } from 'lucide-svelte';
 	import { Button, toast } from '$lib/components/ui/index.js';
 	import type { ActionData, PageData } from './$types';
@@ -16,8 +17,12 @@
 	const step = $derived(form?.step ?? data.step ?? 'request');
 	const activeEmail = $derived(form?.email ?? data.email ?? email);
 	const expiresAt = $derived(form?.expiresAt ?? data.expiresAt ?? 0);
+	const resendAt = $derived(form?.resendAt ?? data.resendAt ?? 0);
 	const remainingSeconds = $derived(
 		expiresAt > 0 ? Math.max(0, Math.floor((expiresAt - now) / 1000)) : 0
+	);
+	const resendCooldownSeconds = $derived(
+		resendAt > 0 ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0
 	);
 	const isExpired = $derived(expiresAt > 0 && remainingSeconds === 0);
 	const progressPct = $derived(Math.min(100, Math.max(0, (remainingSeconds / 600) * 100)));
@@ -25,6 +30,13 @@
 		`${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}`
 	);
 	const otp = $derived(digits.join(''));
+
+	$effect(() => {
+		const code = page.url.searchParams.get('code');
+		if (step === 'verify' && code && digits.every((d) => d === '')) {
+			fillFromText(code, 0);
+		}
+	});
 
 	$effect(() => {
 		if (step !== 'verify' || !expiresAt) return;
@@ -257,14 +269,32 @@
 						Simpan Password Baru
 					</Button>
 					<div class="flex items-center justify-between text-xs">
-						<button
-							type="submit"
-							formaction="?/cancelOtp"
-							formnovalidate
-							class="text-zinc-400 transition-colors hover:text-zinc-700"
-						>
-							Kirim ulang OTP
-						</button>
+						<div class="flex items-center gap-3">
+							<button
+								type="submit"
+								formaction="?/requestOtp"
+								formnovalidate
+								disabled={resendCooldownSeconds > 0 || loading}
+								class="transition-colors {resendCooldownSeconds > 0
+									? 'cursor-not-allowed text-zinc-300'
+									: 'text-zinc-500 hover:text-zinc-800'}"
+							>
+								{#if resendCooldownSeconds > 0}
+									Kirim ulang ({resendCooldownSeconds}d)
+								{:else}
+									Kirim ulang OTP
+								{/if}
+							</button>
+							<span class="text-zinc-300">·</span>
+							<button
+								type="submit"
+								formaction="?/cancelOtp"
+								formnovalidate
+								class="text-zinc-400 transition-colors hover:text-zinc-700"
+							>
+								Ganti email
+							</button>
+						</div>
 						<a href="/login" class="text-zinc-400 transition-colors hover:text-zinc-700">
 							Kembali ke Masuk
 						</a>

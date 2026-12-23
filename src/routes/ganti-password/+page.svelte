@@ -5,6 +5,7 @@
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let loading = $state(false);
+	let currentPassword = $state('');
 	let password = $state('');
 	let confirmPassword = $state('');
 </script>
@@ -42,6 +43,17 @@
 			}}
 			class="space-y-3.5"
 		>
+			{#if !data.mustChangePassword && data.hasPassword}
+				<Input
+					label="Password Saat Ini"
+					name="currentPassword"
+					type="password"
+					autocomplete="current-password"
+					placeholder="••••••••"
+					required
+					bind:value={currentPassword}
+				/>
+			{/if}
 			<Input
 				label="Password Baru"
 				name="password"

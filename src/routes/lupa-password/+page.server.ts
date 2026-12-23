@@ -3,7 +3,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
-import { passwordResetOtps, users } from '$lib/server/db/schema';
+import { passwordResetOtps, sessions, users } from '$lib/server/db/schema';
 import { hashPassword, logAudit } from '$lib/server/auth';
 import { isHttpsApp } from '$lib/server/env';
 import { sendOtpEmail } from '$lib/server/mail';
@@ -29,16 +29,17 @@ function hashOtp(code: string): string {
 export const load: PageServerLoad = async ({ cookies }) => {
 	const raw = cookies.get(OTP_COOKIE);
 	if (!raw) {
-		return { step: 'request' as const, email: '', expiresAt: 0 };
+		return { step: 'request' as const, email: '', expiresAt: 0, resendAt: 0 };
 	}
 
 	try {
-		const parsed = JSON.parse(raw) as { email?: string; expiresAt?: number };
+		const parsed = JSON.parse(raw) as { email?: string; expiresAt?: number; resendAt?: number };
 		if (parsed.email && parsed.expiresAt && parsed.expiresAt > Date.now()) {
 			return {
 				step: 'verify' as const,
 				email: parsed.email,
-				expiresAt: parsed.expiresAt
+				expiresAt: parsed.expiresAt,
+				resendAt: parsed.resendAt ?? 0
 			};
 		}
 	} catch {
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	}
 
 	cookies.delete(OTP_COOKIE, { path: '/lupa-password' });
-	return { step: 'request' as const, email: '', expiresAt: 0 };
+	return { step: 'request' as const, email: '', expiresAt: 0, resendAt: 0 };
 };
 
 export const actions: Actions = {
@@ -63,6 +64,32 @@ export const actions: Actions = {
 
 		if (!user || !user.isActive) {
 			return fail(400, { error: 'Email tidak terdaftar atau tidak aktif.' });
+		}
+
+		const [recentOtp] = await db
+			.select({ createdAt: passwordResetOtps.createdAt })
+			.from(passwordResetOtps)
+			.where(
+				and(
+					eq(passwordResetOtps.userId, user.id),
+					gt(passwordResetOtps.createdAt, new Date(Date.now() - 60_000))
+				)
+			)
+			.limit(1);
+
+		if (recentOtp) {
+			const existingExpiresAt = Number(formData.get('expiresAt')) || 0;
+			const resendAt = recentOtp.createdAt.getTime() + 60_000;
+			if (existingExpiresAt > 0) {
+				return fail(429, {
+					step: 'verify' as const,
+					email,
+					expiresAt: existingExpiresAt,
+					resendAt,
+					error: 'Tunggu 1 menit sebelum meminta kode baru.'
+				});
+			}
+			return fail(429, { error: 'Tunggu 1 menit sebelum meminta kode baru.' });
 		}
 
 		const otp = String(randomInt(100000, 999999));
@@ -89,18 +116,24 @@ export const actions: Actions = {
 		}
 
 		const expiresAtMs = expiresAt.getTime();
-		cookies.set(OTP_COOKIE, JSON.stringify({ email, expiresAt: expiresAtMs }), {
-			path: '/lupa-password',
-			httpOnly: true,
-			sameSite: 'lax',
-			secure: isHttpsApp(),
-			maxAge: 60 * 10
-		});
+		const resendAtMs = Date.now() + 60_000;
+		cookies.set(
+			OTP_COOKIE,
+			JSON.stringify({ email, expiresAt: expiresAtMs, resendAt: resendAtMs }),
+			{
+				path: '/lupa-password',
+				httpOnly: true,
+				sameSite: 'lax',
+				secure: isHttpsApp(),
+				maxAge: 60 * 10
+			}
+		);
 
 		return {
 			step: 'verify' as const,
 			email,
 			expiresAt: expiresAtMs,
+			resendAt: resendAtMs,
 			message: 'Kode OTP 6 digit telah dikirim ke email Anda.'
 		};
 	},
@@ -195,6 +228,7 @@ export const actions: Actions = {
 				.update(passwordResetOtps)
 				.set({ usedAt: new Date() })
 				.where(eq(passwordResetOtps.id, otpRecord.id));
+			await tx.delete(sessions).where(eq(sessions.userId, user.id));
 		});
 
 		cookies.delete(OTP_COOKIE, { path: '/lupa-password' });
