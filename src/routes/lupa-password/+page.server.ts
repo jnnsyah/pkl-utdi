@@ -1,16 +1,19 @@
-import { createHash, randomInt } from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
 import { passwordResetOtps, sessions, users } from '$lib/server/db/schema';
 import { hashPassword, logAudit } from '$lib/server/auth';
-import { isHttpsApp } from '$lib/server/env';
-import { sendOtpEmail } from '$lib/server/mail';
+import {
+	clearOtpPendingCookie,
+	findActiveUserByEmail,
+	issueOtpForUser,
+	readOtpPendingCookie,
+	verifyUserOtp
+} from '$lib/server/otp';
 import type { Actions, PageServerLoad } from './$types';
 
-const MAX_OTP_ATTEMPTS = 5;
-const OTP_COOKIE = 'otp_pending';
+const COOKIE_PATH = '/lupa-password';
 
 const requestSchema = z.object({
 	email: z.string().trim().toLowerCase().email('Format email tidak valid')
@@ -22,32 +25,8 @@ const resetSchema = z.object({
 	password: z.string().min(8, 'Password minimal 8 karakter')
 });
 
-function hashOtp(code: string): string {
-	return createHash('sha256').update(code).digest('hex');
-}
-
 export const load: PageServerLoad = async ({ cookies }) => {
-	const raw = cookies.get(OTP_COOKIE);
-	if (!raw) {
-		return { step: 'request' as const, email: '', expiresAt: 0, resendAt: 0 };
-	}
-
-	try {
-		const parsed = JSON.parse(raw) as { email?: string; expiresAt?: number; resendAt?: number };
-		if (parsed.email && parsed.expiresAt && parsed.expiresAt > Date.now()) {
-			return {
-				step: 'verify' as const,
-				email: parsed.email,
-				expiresAt: parsed.expiresAt,
-				resendAt: parsed.resendAt ?? 0
-			};
-		}
-	} catch {
-		// ignore malformed cookie
-	}
-
-	cookies.delete(OTP_COOKIE, { path: '/lupa-password' });
-	return { step: 'request' as const, email: '', expiresAt: 0, resendAt: 0 };
+	return readOtpPendingCookie(cookies, COOKIE_PATH);
 };
 
 export const actions: Actions = {
@@ -60,86 +39,45 @@ export const actions: Actions = {
 		}
 
 		const { email } = parsed.data;
-		const [user] = await db.select().from(users).where(eq(users.email, email));
+		const user = await findActiveUserByEmail(email);
 
-		if (!user || !user.isActive) {
+		if (!user) {
 			return fail(400, { error: 'Email tidak terdaftar atau tidak aktif.' });
 		}
 
-		const [recentOtp] = await db
-			.select({ createdAt: passwordResetOtps.createdAt })
-			.from(passwordResetOtps)
-			.where(
-				and(
-					eq(passwordResetOtps.userId, user.id),
-					gt(passwordResetOtps.createdAt, new Date(Date.now() - 60_000))
-				)
-			)
-			.limit(1);
+		const existingExpiresAt = Number(formData.get('expiresAt')) || 0;
+		const result = await issueOtpForUser(
+			user.id,
+			email,
+			cookies,
+			COOKIE_PATH,
+			existingExpiresAt
+		);
 
-		if (recentOtp) {
-			const existingExpiresAt = Number(formData.get('expiresAt')) || 0;
-			const resendAt = recentOtp.createdAt.getTime() + 60_000;
-			if (existingExpiresAt > 0) {
+		if (!result.ok) {
+			if (result.status === 429 && existingExpiresAt > 0) {
 				return fail(429, {
 					step: 'verify' as const,
 					email,
 					expiresAt: existingExpiresAt,
-					resendAt,
-					error: 'Tunggu 1 menit sebelum meminta kode baru.'
+					resendAt: result.resendAt ?? 0,
+					error: result.error
 				});
 			}
-			return fail(429, { error: 'Tunggu 1 menit sebelum meminta kode baru.' });
+			return fail(result.status, { error: result.error });
 		}
-
-		const otp = String(randomInt(100000, 999999));
-		const expiresAt = new Date(Date.now() + 1000 * 60 * 10);
-
-		await db.transaction(async (tx) => {
-			await tx
-				.update(passwordResetOtps)
-				.set({ usedAt: new Date() })
-				.where(and(eq(passwordResetOtps.userId, user.id), isNull(passwordResetOtps.usedAt)));
-
-			await tx.insert(passwordResetOtps).values({
-				userId: user.id,
-				codeHash: hashOtp(otp),
-				expiresAt
-			});
-		});
-
-		try {
-			await sendOtpEmail(email, otp);
-		} catch (err) {
-			console.error('[SMTP error]', err);
-			return fail(500, { error: 'Gagal mengirim email OTP. Periksa konfigurasi SMTP.' });
-		}
-
-		const expiresAtMs = expiresAt.getTime();
-		const resendAtMs = Date.now() + 60_000;
-		cookies.set(
-			OTP_COOKIE,
-			JSON.stringify({ email, expiresAt: expiresAtMs, resendAt: resendAtMs }),
-			{
-				path: '/lupa-password',
-				httpOnly: true,
-				sameSite: 'lax',
-				secure: isHttpsApp(),
-				maxAge: 60 * 10
-			}
-		);
 
 		return {
 			step: 'verify' as const,
 			email,
-			expiresAt: expiresAtMs,
-			resendAt: resendAtMs,
+			expiresAt: result.expiresAt,
+			resendAt: result.resendAt,
 			message: 'Kode OTP 6 digit telah dikirim ke email Anda.'
 		};
 	},
 
 	cancelOtp: async ({ cookies }) => {
-		cookies.delete(OTP_COOKIE, { path: '/lupa-password' });
+		clearOtpPendingCookie(cookies, COOKIE_PATH);
 		return { step: 'request' as const, email: '', expiresAt: 0 };
 	},
 
@@ -163,9 +101,9 @@ export const actions: Actions = {
 		}
 
 		const { email, otp, password } = parsed.data;
-		const [user] = await db.select().from(users).where(eq(users.email, email));
+		const user = await findActiveUserByEmail(email);
 
-		if (!user || !user.isActive) {
+		if (!user) {
 			return fail(400, {
 				step: 'verify' as const,
 				email,
@@ -174,46 +112,13 @@ export const actions: Actions = {
 			});
 		}
 
-		const [otpRecord] = await db
-			.select()
-			.from(passwordResetOtps)
-			.where(
-				and(
-					eq(passwordResetOtps.userId, user.id),
-					isNull(passwordResetOtps.usedAt),
-					gt(passwordResetOtps.expiresAt, new Date())
-				)
-			)
-			.orderBy(desc(passwordResetOtps.createdAt))
-			.limit(1);
-
-		if (!otpRecord || otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
+		const verified = await verifyUserOtp(user.id, otp);
+		if (!verified.ok) {
 			return fail(400, {
 				step: 'verify' as const,
 				email,
 				expiresAt: expiresAtMs,
-				error: 'Kode OTP tidak valid atau kedaluwarsa'
-			});
-		}
-
-		if (otpRecord.codeHash !== hashOtp(otp)) {
-			const nextAttempts = otpRecord.attempts + 1;
-			await db
-				.update(passwordResetOtps)
-				.set({
-					attempts: nextAttempts,
-					usedAt: nextAttempts >= MAX_OTP_ATTEMPTS ? new Date() : null
-				})
-				.where(eq(passwordResetOtps.id, otpRecord.id));
-
-			return fail(400, {
-				step: 'verify' as const,
-				email,
-				expiresAt: expiresAtMs,
-				error:
-					nextAttempts >= MAX_OTP_ATTEMPTS
-						? 'Terlalu banyak percobaan. Silakan minta kode OTP baru.'
-						: 'Kode OTP tidak valid atau kedaluwarsa'
+				error: verified.error
 			});
 		}
 
@@ -227,11 +132,11 @@ export const actions: Actions = {
 			await tx
 				.update(passwordResetOtps)
 				.set({ usedAt: new Date() })
-				.where(eq(passwordResetOtps.id, otpRecord.id));
+				.where(eq(passwordResetOtps.id, verified.otpRecordId));
 			await tx.delete(sessions).where(eq(sessions.userId, user.id));
 		});
 
-		cookies.delete(OTP_COOKIE, { path: '/lupa-password' });
+		clearOtpPendingCookie(cookies, COOKIE_PATH);
 		await logAudit(user.id, 'reset_password', 'users', user.id, { method: 'otp' });
 		redirect(302, '/login');
 	}
