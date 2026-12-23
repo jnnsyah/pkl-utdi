@@ -50,7 +50,7 @@
 		{ label: 'Jurusan', href: '/jurusan', icon: GraduationCap },
 		{ label: 'Batch', href: '/batch', icon: Layers },
 		{ label: 'Siswa', href: '/siswa', icon: Users },
-		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck, soon: true }
+		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck }
 	];
 
 	const adminSystemNav: NavItem[] = [

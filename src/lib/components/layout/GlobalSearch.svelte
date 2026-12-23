@@ -153,7 +153,14 @@
 										</div>
 									</button>
 								{:else}
-									<div class="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-zinc-50">
+									<button
+										type="button"
+										onclick={() => {
+											onClose();
+											goto(`/mentor?q=${encodeURIComponent(item.title)}`);
+										}}
+										class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
+									>
 										<div class="flex min-w-0 items-center gap-2.5">
 											<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
 											<div class="min-w-0">
@@ -169,7 +176,7 @@
 												{typeLabels[item.type]}
 											</span>
 										</div>
-									</div>
+									</button>
 								{/if}
 							</li>
 						{/each}
