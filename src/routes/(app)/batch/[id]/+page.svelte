@@ -243,7 +243,12 @@
 							{#each pagedStudents as s (s.placementId)}
 								<tr class="h-11 transition-colors hover:bg-zinc-50/70">
 									<td class="px-4 py-2">
-										<div class="font-medium text-zinc-900">{s.nama}</div>
+										<a
+											href="/siswa/{s.studentId}"
+											class="font-medium text-zinc-900 hover:underline underline-offset-2"
+										>
+											{s.nama}
+										</a>
 										<div class="text-[11px] text-zinc-500">{s.email}</div>
 									</td>
 									<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">

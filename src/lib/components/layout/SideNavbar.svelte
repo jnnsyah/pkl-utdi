@@ -49,7 +49,7 @@
 		{ label: 'Sekolah', href: '/sekolah', icon: Building2 },
 		{ label: 'Jurusan', href: '/jurusan', icon: GraduationCap },
 		{ label: 'Batch', href: '/batch', icon: Layers },
-		{ label: 'Siswa', href: '/siswa', icon: Users, soon: true },
+		{ label: 'Siswa', href: '/siswa', icon: Users },
 		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck, soon: true }
 	];
 
@@ -60,7 +60,7 @@
 	const mentorMainNav: NavItem[] = [
 		{ label: 'Ringkasan', href: '/', icon: LayoutDashboard },
 		{ label: 'Batch Berjalan', href: '/batch', icon: Layers },
-		{ label: 'Siswa', href: '/siswa', icon: Users, soon: true }
+		{ label: 'Siswa', href: '/siswa', icon: Users }
 	];
 
 	const mainNav = $derived(user.role === 'ADMIN' ? adminMainNav : mentorMainNav);

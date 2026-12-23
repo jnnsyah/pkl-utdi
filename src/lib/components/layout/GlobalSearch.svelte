@@ -123,17 +123,21 @@
 					<ul class="space-y-0.5">
 						{#each results as item (`${item.type}-${item.id}`)}
 							<li>
-								{#if item.type === 'school'}
+								{#if item.type === 'school' || item.type === 'student'}
 									<button
 										type="button"
 										onclick={() => {
 											onClose();
-											goto(`/sekolah/${item.id}`);
+											goto(item.type === 'school' ? `/sekolah/${item.id}` : `/siswa/${item.id}`);
 										}}
 										class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
 									>
 										<div class="flex min-w-0 items-center gap-2.5">
-											<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											{#if item.type === 'school'}
+												<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											{:else}
+												<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+											{/if}
 											<div class="min-w-0">
 												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
 												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
@@ -151,11 +155,7 @@
 								{:else}
 									<div class="flex items-center justify-between gap-3 rounded-md px-3 py-2 hover:bg-zinc-50">
 										<div class="flex min-w-0 items-center gap-2.5">
-											{#if item.type === 'student'}
-												<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-											{:else}
-												<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-											{/if}
+											<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
 											<div class="min-w-0">
 												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
 												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
