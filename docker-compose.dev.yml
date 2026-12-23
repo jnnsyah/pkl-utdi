@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: pkl_app_postgres_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pkl_user
+      POSTGRES_PASSWORD: pkl_pass
+      POSTGRES_DB: pkl_kampus_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pkl_pgdata:/var/lib/postgresql/data
+
+volumes:
+  pkl_pgdata:
