@@ -1,6 +1,12 @@
-import { eq, and, notInArray, gt, lte, gte, sql, asc } from 'drizzle-orm';
+import { eq, and, notInArray, gt, lte, gte, lt, ne, or, sql, asc, desc } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { schools, schoolBatches, pklPlacements } from '$lib/server/db/schema';
+import {
+	majors,
+	schools,
+	schoolBatches,
+	pklPlacements,
+	studentProfiles
+} from '$lib/server/db/schema';
 import { deriveBatchStatus, formatBatchLabel, todayWibIso } from '$lib/batch';
 import type { PageServerLoad } from './$types';
 
@@ -54,6 +60,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		? await db
 				.select({
 					id: schoolBatches.id,
+					schoolId: schools.id,
 					tglMulai: schoolBatches.tglMulai,
 					tglSelesai: schoolBatches.tglSelesai,
 					catatanLabel: schoolBatches.catatanLabel,
@@ -80,6 +87,38 @@ export const load: PageServerLoad = async ({ parent }) => {
 		label: formatBatchLabel(batch.tglMulai, batch.catatanLabel)
 	}));
 
+	const recentFinishedBatchesRaw = isAdmin
+		? await db
+				.select({
+					id: schoolBatches.id,
+					schoolId: schools.id,
+					tglMulai: schoolBatches.tglMulai,
+					tglSelesai: schoolBatches.tglSelesai,
+					catatanLabel: schoolBatches.catatanLabel,
+					status: schoolBatches.status,
+					schoolNama: schools.nama,
+					studentCount: sql<number>`count(${pklPlacements.id})::int`
+				})
+				.from(schoolBatches)
+				.innerJoin(schools, eq(schoolBatches.schoolId, schools.id))
+				.leftJoin(pklPlacements, eq(pklPlacements.batchId, schoolBatches.id))
+				.where(
+					or(
+						eq(schoolBatches.status, 'Selesai'),
+						and(ne(schoolBatches.status, 'Batal'), lt(schoolBatches.tglSelesai, todayIso))
+					)
+				)
+				.groupBy(schoolBatches.id, schools.id)
+				.orderBy(desc(schoolBatches.tglSelesai), asc(schools.nama))
+				.limit(5)
+		: [];
+
+	const recentFinishedBatches = recentFinishedBatchesRaw.map((batch) => ({
+		...batch,
+		status: deriveBatchStatus(batch.tglMulai, batch.tglSelesai, batch.status, todayIso),
+		label: formatBatchLabel(batch.tglMulai, batch.catatanLabel)
+	}));
+
 	const activeStudentsInRunning = runningBatches.reduce((sum, b) => sum + b.activeStudents, 0);
 	let activeStudentsCount = activeStudentsInRunning;
 	let totalSchoolsCount = new Set(runningBatches.map((b) => b.schoolId)).size;
@@ -97,22 +136,24 @@ export const load: PageServerLoad = async ({ parent }) => {
 		totalSchoolsCount = schoolCountRow?.count ?? 0;
 	}
 
-	const schoolBreakdown = await db
+	const majorBreakdown = await db
 		.select({
-			schoolId: schools.id,
-			schoolNama: schools.nama,
+			majorId: majors.id,
+			kode: majors.kode,
+			nama: majors.nama,
 			count: sql<number>`count(${pklPlacements.id})::int`
 		})
 		.from(pklPlacements)
 		.innerJoin(schoolBatches, eq(pklPlacements.batchId, schoolBatches.id))
-		.innerJoin(schools, eq(schoolBatches.schoolId, schools.id))
+		.innerJoin(studentProfiles, eq(pklPlacements.studentId, studentProfiles.id))
+		.innerJoin(majors, eq(studentProfiles.majorId, majors.id))
 		.where(
 			isAdmin
 				? eq(pklPlacements.status, 'Aktif')
 				: and(eq(pklPlacements.status, 'Aktif'), runningWhere)
 		)
-		.groupBy(schools.id, schools.nama)
-		.orderBy(sql`count(${pklPlacements.id}) desc`, asc(schools.nama));
+		.groupBy(majors.id, majors.kode, majors.nama)
+		.orderBy(sql`count(${pklPlacements.id}) desc`, asc(majors.kode));
 
 	return {
 		isAdmin,
@@ -124,6 +165,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 		},
 		runningBatches,
 		scheduledBatches,
-		schoolBreakdown
+		recentFinishedBatches,
+		majorBreakdown
 	};
 };

@@ -259,5 +259,47 @@ export const actions: Actions = {
 			console.error('[mentor.resetPassword]', err);
 			return fail(500, { error: 'Gagal mereset password.' });
 		}
+	},
+
+	delete: async ({ request, locals }) => {
+		if (!locals.user || locals.user.role !== 'ADMIN') {
+			return fail(403, { error: 'Akses ditolak.' });
+		}
+
+		const fd = await request.formData();
+		const id = String(fd.get('id') ?? '').trim();
+		if (!z.string().uuid().safeParse(id).success) {
+			return fail(400, { error: 'ID user tidak valid.' });
+		}
+		if (id === locals.user.id) {
+			return fail(400, { error: 'Tidak dapat menghapus akun sendiri.' });
+		}
+
+		try {
+			const [deleted] = await db
+				.delete(users)
+				.where(eq(users.id, id))
+				.returning({ id: users.id, nama: users.nama, email: users.email, role: users.role });
+
+			if (!deleted) {
+				return fail(404, { error: 'Akun tidak ditemukan.' });
+			}
+
+			await logAudit(locals.user.id, 'delete_user', 'users', id, {
+				nama: deleted.nama,
+				email: deleted.email,
+				role: deleted.role
+			});
+
+			return { success: true, message: `User ${deleted.nama} berhasil dihapus.` };
+		} catch (err) {
+			if (getPgErrorCode(err) === '23503') {
+				return fail(409, {
+					error: 'User tidak dapat dihapus karena masih terkait data lain (mis. catatan siswa).'
+				});
+			}
+			console.error('[mentor.delete]', err);
+			return fail(500, { error: 'Gagal menghapus user.' });
+		}
 	}
 };

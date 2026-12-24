@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Upload, Download, UserPlus, ShieldOff } from 'lucide-svelte';
+	import { Upload, Download, UserPlus, ShieldOff, Mail } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import {
 		Badge,
@@ -62,10 +62,45 @@
 		reason?: string;
 	};
 
-	const previewRows = $derived((form?.preview as PreviewRow[] | undefined) ?? []);
-	const credentials = $derived(
-		(form?.credentials as Array<{ nama: string; email: string; tempPassword: string }> | undefined) ?? []
+	type CredentialEntry = { nama: string; email: string; tempPassword: string };
+	type SendStatusEntry = { status: 'idle' | 'pending' | 'sent' | 'failed'; error?: string };
+
+	let activeCredentials = $state<CredentialEntry[]>([]);
+	let sendStatuses = $state<Record<string, SendStatusEntry>>({});
+	let downloadingXlsx = $state(false);
+	let sendingEmails = $state(false);
+	let bulkGenerating = $state(false);
+	let selectedStudentIds = $state<string[]>([]);
+
+	const canManageBulk = $derived(
+		data.isAdmin && data.batch.status !== 'Selesai' && data.batch.status !== 'Batal'
 	);
+	const eligibleStudents = $derived(data.students.filter((s) => !s.isAnonymized));
+	const eligiblePageIds = $derived(
+		pagedStudents.filter((s) => !s.isAnonymized).map((s) => s.studentId)
+	);
+	const allPageSelected = $derived(
+		eligiblePageIds.length > 0 && eligiblePageIds.every((id) => selectedStudentIds.includes(id))
+	);
+	const selectedSet = $derived(new Set(selectedStudentIds));
+
+	const previewRows = $derived((form?.preview as PreviewRow[] | undefined) ?? []);
+
+	const sendStats = $derived.by(() => {
+		let pending = 0;
+		let sent = 0;
+		let failed = 0;
+		for (const c of activeCredentials) {
+			const st = sendStatuses[c.email]?.status ?? 'idle';
+			if (st === 'pending') pending++;
+			else if (st === 'sent') sent++;
+			else if (st === 'failed') failed++;
+		}
+		const total = activeCredentials.length;
+		const completed = sent + failed;
+		const started = pending > 0 || completed > 0;
+		return { total, pending, sent, failed, completed, started };
+	});
 
 	const previewCounts = $derived({
 		baru: previewRows.filter((r) => r.status === 'baru').length,
@@ -80,29 +115,214 @@
 		return 'neutral';
 	}
 
-	function downloadCredentialsCsv() {
-		if (credentials.length === 0) return;
-		const sanitize = (v: string) => {
-			const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-			return `"${safe.replace(/"/g, '""')}"`;
-		};
-		const lines = [
-			'nama,email,password_sementara',
-			...credentials.map((c) => [c.nama, c.email, c.tempPassword].map(sanitize).join(','))
-		];
-		const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement('a');
-		a.href = url;
-		a.download = `kredensial-siswa-${data.batch.tglMulai}.csv`;
-		a.click();
-		URL.revokeObjectURL(url);
+	function toggleSelectStudent(studentId: string) {
+		if (selectedSet.has(studentId)) {
+			selectedStudentIds = selectedStudentIds.filter((id) => id !== studentId);
+		} else {
+			selectedStudentIds = [...selectedStudentIds, studentId];
+		}
+	}
+
+	function toggleSelectPage() {
+		if (allPageSelected) {
+			const pageSet = new Set(eligiblePageIds);
+			selectedStudentIds = selectedStudentIds.filter((id) => !pageSet.has(id));
+		} else {
+			const merged = new Set([...selectedStudentIds, ...eligiblePageIds]);
+			selectedStudentIds = [...merged];
+		}
+	}
+
+	function selectAllEligible() {
+		selectedStudentIds = eligibleStudents.map((s) => s.studentId);
+	}
+
+	async function bulkGenerateCredentials(action: 'xlsx' | 'email') {
+		if (selectedStudentIds.length === 0 || bulkGenerating || sendingEmails) return;
+		bulkGenerating = true;
+		try {
+			const res = await fetch(`/api/batches/${data.batch.id}/bulk-credentials`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ studentIds: selectedStudentIds })
+			});
+			if (!res.ok) {
+				const msg = await res.text().catch(() => '');
+				toast.show(msg || 'Gagal membuat kredensial sementara.', 'error');
+				return;
+			}
+			const payload = (await res.json()) as { credentials: CredentialEntry[] };
+			activeCredentials = payload.credentials;
+			sendStatuses = Object.fromEntries(
+				payload.credentials.map((c) => [c.email, { status: 'idle' as const }])
+			);
+			selectedStudentIds = [];
+
+			if (action === 'xlsx') {
+				const ok = await downloadCredentialsXlsx();
+				if (ok) {
+					toast.show(`Kredensial ${payload.credentials.length} siswa dibuat & diunduh.`, 'success');
+				}
+			} else {
+				await sendCredentialsBulk();
+			}
+		} catch {
+			toast.show('Gagal membuat kredensial sementara.', 'error');
+		} finally {
+			bulkGenerating = false;
+		}
+	}
+
+	async function downloadCredentialsXlsx(): Promise<boolean> {
+		if (activeCredentials.length === 0 || downloadingXlsx) return false;
+		downloadingXlsx = true;
+		try {
+			const res = await fetch(`/api/batches/${data.batch.id}/credentials-xlsx`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ credentials: activeCredentials })
+			});
+			if (!res.ok) {
+				toast.show('Gagal mengunduh file .xlsx kredensial.', 'error');
+				return false;
+			}
+			const blob = await res.blob();
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `kredensial-siswa-${data.batch.tglMulai}.xlsx`;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+			return true;
+		} catch {
+			toast.show('Gagal mengunduh file .xlsx kredensial.', 'error');
+			return false;
+		} finally {
+			downloadingXlsx = false;
+		}
+	}
+
+	async function sendCredentialsBulk() {
+		if (activeCredentials.length === 0 || sendingEmails) return;
+		const targets =
+			sendStats.failed > 0
+				? activeCredentials.filter((c) => sendStatuses[c.email]?.status !== 'sent')
+				: activeCredentials;
+
+		if (targets.length === 0) return;
+
+		sendingEmails = true;
+		const nextStatuses = { ...sendStatuses };
+		for (const item of targets) {
+			nextStatuses[item.email] = { status: 'pending' };
+		}
+		sendStatuses = nextStatuses;
+
+		try {
+			const res = await fetch(`/api/batches/${data.batch.id}/send-credentials`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ credentials: targets })
+			});
+
+			if (!res.ok || !res.body) {
+				const msg = await res.text().catch(() => '');
+				for (const item of targets) {
+					sendStatuses = {
+						...sendStatuses,
+						[item.email]: { status: 'failed', error: msg || 'Gagal menghubungi server' }
+					};
+				}
+				toast.show(msg || 'Gagal mengirim email kredensial.', 'error');
+				return;
+			}
+
+			const reader = res.body.getReader();
+			const decoder = new TextDecoder();
+			let buffer = '';
+
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buffer += decoder.decode(value, { stream: true });
+				const lines = buffer.split('\n');
+				buffer = lines.pop() ?? '';
+
+				for (const line of lines) {
+					if (!line.trim()) continue;
+					try {
+						const event = JSON.parse(line) as {
+							email: string;
+							status: 'sent' | 'failed';
+							error?: string;
+						};
+						sendStatuses = {
+							...sendStatuses,
+							[event.email]: { status: event.status, error: event.error }
+						};
+					} catch {
+						// Ignore malformed chunk line
+					}
+				}
+			}
+
+			if (buffer.trim()) {
+				try {
+					const event = JSON.parse(buffer) as {
+						email: string;
+						status: 'sent' | 'failed';
+						error?: string;
+					};
+					sendStatuses = {
+						...sendStatuses,
+						[event.email]: { status: event.status, error: event.error }
+					};
+				} catch {
+					// Ignore trailing malformed line
+				}
+			}
+
+			for (const item of targets) {
+				if (sendStatuses[item.email]?.status === 'pending') {
+					sendStatuses = {
+						...sendStatuses,
+						[item.email]: { status: 'failed', error: 'Pengiriman terhenti sebelum selesai' }
+					};
+				}
+			}
+
+			const failedAfter = targets.filter((t) => sendStatuses[t.email]?.status !== 'sent').length;
+			if (failedAfter === 0) {
+				toast.show(`${targets.length} email kredensial berhasil diproses.`, 'success');
+			} else {
+				toast.show(`${targets.length - failedAfter} terkirim, ${failedAfter} gagal.`, 'error');
+			}
+		} catch {
+			for (const item of targets) {
+				if (sendStatuses[item.email]?.status === 'pending') {
+					sendStatuses = {
+						...sendStatuses,
+						[item.email]: { status: 'failed', error: 'Koneksi terputus' }
+					};
+				}
+			}
+			toast.show('Koneksi terputus saat mengirim email kredensial.', 'error');
+		} finally {
+			sendingEmails = false;
+		}
 	}
 
 	let lastForm: ActionData = null;
 	$effect(() => {
 		if (!form || form === lastForm) return;
 		lastForm = form;
+		const incomingCredentials = form.credentials as CredentialEntry[] | undefined;
+		if (incomingCredentials && incomingCredentials.length > 0) {
+			activeCredentials = incomingCredentials;
+			sendStatuses = Object.fromEntries(
+				incomingCredentials.map((c) => [c.email, { status: 'idle' as const }])
+			);
+		}
 		if (form.success && form.message) {
 			toast.show(form.message, 'success');
 			addOpen = false;
@@ -211,26 +431,159 @@
 		{/if}
 	</div>
 
-	{#if credentials.length > 0}
-		<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3">
-			<div class="text-xs text-emerald-900">
-				<p class="font-medium">Kredensial sementara siap diunduh ({credentials.length} siswa)</p>
-				<p class="mt-0.5 text-emerald-700">
-					Password hanya tampil sekali setelah dibuat. Unduh sekarang sebelum meninggalkan halaman.
-				</p>
+	{#if activeCredentials.length > 0}
+		<div class="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div class="text-xs text-emerald-900">
+					<p class="font-medium">Kredensial sementara siap ({activeCredentials.length} siswa)</p>
+					<p class="mt-0.5 text-emerald-700">
+						Password hanya tampil sekali setelah dibuat. Unduh .xlsx atau kirim ke email terdaftar.
+					</p>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						loading={downloadingXlsx}
+						onclick={downloadCredentialsXlsx}
+					>
+						<Download class="h-3.5 w-3.5" strokeWidth={1.5} />
+						Unduh .xlsx
+					</Button>
+					<Button
+						type="button"
+						variant="primary"
+						size="sm"
+						loading={sendingEmails}
+						disabled={sendStats.total > 0 && sendStats.sent === sendStats.total}
+						onclick={sendCredentialsBulk}
+					>
+						<Mail class="h-3.5 w-3.5" strokeWidth={1.5} />
+						{#if sendingEmails}
+							Mengirim ({sendStats.completed}/{sendStats.total})
+						{:else if sendStats.sent === sendStats.total}
+							Semua Terkirim
+						{:else if sendStats.failed > 0}
+							Kirim Ulang Gagal ({sendStats.failed})
+						{:else}
+							Kirim ke Email ({activeCredentials.length})
+						{/if}
+					</Button>
+				</div>
 			</div>
-			<Button type="button" variant="outline" size="sm" onclick={downloadCredentialsCsv}>
-				<Download class="h-3.5 w-3.5" strokeWidth={1.5} />
-				Unduh Kredensial (1×)
-			</Button>
+
+			{#if sendStats.started}
+				<div class="space-y-2 border-t border-emerald-200/80 pt-3">
+					<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+						<span class="font-medium text-emerald-950">
+							Status Pengiriman: {sendStats.completed} / {sendStats.total}
+						</span>
+						<div class="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+							<span class="text-emerald-700">Terkirim: {sendStats.sent}</span>
+							{#if sendStats.failed > 0}
+								<span class="text-rose-700">Gagal: {sendStats.failed}</span>
+							{/if}
+							{#if sendStats.pending > 0}
+								<span class="text-amber-700">Menunggu: {sendStats.pending}</span>
+							{/if}
+						</div>
+					</div>
+
+					<div class="h-1.5 w-full overflow-hidden rounded-full bg-emerald-100">
+						<div
+							class="h-full transition-all duration-200 {sendStats.failed > 0 && sendStats.sent === 0
+								? 'bg-rose-500'
+								: 'bg-emerald-600'}"
+							style="width: {sendStats.total > 0 ? Math.round((sendStats.completed / sendStats.total) * 100) : 0}%"
+						></div>
+					</div>
+
+					<div class="max-h-48 overflow-y-auto rounded-md border border-emerald-200/80 bg-white">
+						<ul class="divide-y divide-zinc-100 text-xs">
+							{#each activeCredentials as item (item.email)}
+								{@const st = sendStatuses[item.email]?.status ?? 'idle'}
+								{@const err = sendStatuses[item.email]?.error}
+								<li class="flex items-center justify-between gap-3 px-3 py-2">
+									<div class="min-w-0">
+										<p class="truncate font-medium text-zinc-900">{item.nama}</p>
+										<p class="truncate text-[11px] text-zinc-500">{item.email}</p>
+										{#if err}
+											<p class="mt-0.5 text-[11px] text-rose-600">{err}</p>
+										{/if}
+									</div>
+									<div class="shrink-0">
+										{#if st === 'sent'}
+											<StatusDot tone="success" label="Terkirim" />
+										{:else if st === 'failed'}
+											<StatusDot tone="danger" label="Gagal" />
+										{:else if st === 'pending'}
+											<StatusDot tone="warning" label="Mengirim..." />
+										{:else}
+											<StatusDot tone="neutral" label="Menunggu" />
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</div>
+			{/if}
 		</div>
 	{/if}
 
 	<section class="space-y-3">
-		<div class="flex items-center justify-between">
+		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 class="text-sm font-semibold tracking-tight text-zinc-900">Data Siswa</h2>
 			<span class="font-mono text-xs text-zinc-500 tabular-nums">{data.students.length} siswa</span>
 		</div>
+
+		{#if canManageBulk && selectedStudentIds.length > 0}
+			<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-2.5">
+				<div class="flex flex-wrap items-center gap-2 text-xs text-zinc-700">
+					<span class="font-medium text-zinc-900">{selectedStudentIds.length} siswa dipilih</span>
+					{#if eligibleStudents.length > selectedStudentIds.length}
+						<button
+							type="button"
+							class="text-zinc-600 underline underline-offset-2 hover:text-zinc-900 cursor-pointer"
+							onclick={selectAllEligible}
+						>
+							Pilih semua ({eligibleStudents.length})
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="text-zinc-500 hover:text-zinc-900 cursor-pointer"
+						onclick={() => (selectedStudentIds = [])}
+					>
+						Batal
+					</button>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						loading={bulkGenerating || downloadingXlsx}
+						disabled={sendingEmails}
+						onclick={() => bulkGenerateCredentials('xlsx')}
+					>
+						<Download class="h-3.5 w-3.5" strokeWidth={1.5} />
+						Reset & Unduh .xlsx
+					</Button>
+					<Button
+						type="button"
+						variant="primary"
+						size="sm"
+						loading={bulkGenerating || sendingEmails}
+						onclick={() => bulkGenerateCredentials('email')}
+					>
+						<Mail class="h-3.5 w-3.5" strokeWidth={1.5} />
+						Reset & Kirim Email
+					</Button>
+				</div>
+			</div>
+		{/if}
 
 		{#if data.students.length === 0}
 			<EmptyState message="Belum ada siswa di batch ini.">
@@ -254,6 +607,18 @@
 					<table class="w-full text-left text-xs">
 						<thead class="border-b border-zinc-200 bg-zinc-50 text-[11px] font-medium text-zinc-500">
 							<tr>
+								{#if canManageBulk}
+									<th class="w-10 px-4 py-2.5">
+										<input
+											type="checkbox"
+											aria-label="Pilih semua siswa di halaman ini"
+											checked={allPageSelected}
+											disabled={eligiblePageIds.length === 0}
+											onchange={toggleSelectPage}
+											class="h-3.5 w-3.5 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-500"
+										/>
+									</th>
+								{/if}
 								<th class="px-4 py-2.5 font-medium">Siswa</th>
 								<th class="px-4 py-2.5 font-medium">NISN</th>
 								<th class="px-4 py-2.5 font-medium">Kelas / Jurusan</th>
@@ -263,6 +628,18 @@
 						<tbody class="divide-y divide-zinc-100">
 							{#each pagedStudents as s (s.placementId)}
 								<tr class="h-11 transition-colors hover:bg-zinc-50/70">
+									{#if canManageBulk}
+										<td class="w-10 px-4 py-2">
+											<input
+												type="checkbox"
+												aria-label="Pilih {s.nama}"
+												checked={selectedSet.has(s.studentId)}
+												disabled={s.isAnonymized}
+												onchange={() => toggleSelectStudent(s.studentId)}
+												class="h-3.5 w-3.5 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-500 disabled:opacity-40"
+											/>
+										</td>
+									{/if}
 									<td class="px-4 py-2">
 										<div class="flex flex-wrap items-center gap-1.5">
 											<a

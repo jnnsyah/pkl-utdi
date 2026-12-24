@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { KeyRound, Pencil, Plus, Search, UserX } from 'lucide-svelte';
+	import { KeyRound, Pencil, Plus, Search, Trash2, UserX } from 'lucide-svelte';
 	import {
 		Badge,
 		Button,
@@ -32,10 +32,12 @@
 	let drawerOpen = $state(false);
 	let resetOpen = $state(false);
 	let deactivateOpen = $state(false);
+	let deleteOpen = $state(false);
 	let submitting = $state(false);
 	let editing = $state<UserRow | null>(null);
 	let resetting = $state<UserRow | null>(null);
 	let deactivating = $state<UserRow | null>(null);
+	let deleting = $state<UserRow | null>(null);
 
 	let formNama = $state('');
 	let formEmail = $state('');
@@ -119,6 +121,11 @@
 		deactivateOpen = true;
 	}
 
+	function openDelete(row: UserRow) {
+		deleting = row;
+		deleteOpen = true;
+	}
+
 	const isEditingSelf = $derived(editing?.id === data.currentUserId);
 	const isEditingSiswa = $derived(editing?.role === 'SISWA');
 
@@ -131,6 +138,7 @@
 			drawerOpen = false;
 			resetOpen = false;
 			deactivateOpen = false;
+			deleteOpen = false;
 		} else if (form.error) {
 			toast.show(form.error, 'error');
 		}
@@ -310,6 +318,17 @@
 												class="rounded p-1.5 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-700"
 											>
 												<UserX class="h-3.5 w-3.5" strokeWidth={1.5} />
+											</button>
+										{/if}
+										{#if row.id !== data.currentUserId}
+											<button
+												type="button"
+												onclick={() => openDelete(row)}
+												title="Hapus user"
+												aria-label="Hapus {row.nama}"
+												class="rounded p-1.5 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-700"
+											>
+												<Trash2 class="h-3.5 w-3.5" strokeWidth={1.5} />
 											</button>
 										{/if}
 										</div>
@@ -530,6 +549,47 @@
 			loading={submitting}
 		>
 			Nonaktifkan
+		</Button>
+	{/snippet}
+</Modal>
+
+<Modal
+	bind:open={deleteOpen}
+	title="Hapus User"
+	description={deleting
+		? `Yakin hapus permanen ${deleting.nama} (${deleting.email})? Profil, sesi, dan data penempatan terkait ikut terhapus.`
+		: ''}
+	onClose={() => (deleteOpen = false)}
+>
+	{#if deleting}
+		<form
+			id="delete-user-form"
+			method="POST"
+			action="?/delete"
+			use:enhance={() => {
+				submitting = true;
+				return async ({ update }) => {
+					submitting = false;
+					await update();
+				};
+			}}
+		>
+			<input type="hidden" name="id" value={deleting.id} />
+		</form>
+	{/if}
+
+	{#snippet footer()}
+		<Button type="button" variant="outline" size="sm" onclick={() => (deleteOpen = false)}>
+			Batal
+		</Button>
+		<Button
+			type="submit"
+			form="delete-user-form"
+			variant="destructive"
+			size="sm"
+			loading={submitting}
+		>
+			Hapus Permanen
 		</Button>
 	{/snippet}
 </Modal>

@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, desc, eq, gt, gte, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
-import { pklPlacements, schools, schoolBatches } from '$lib/server/db/schema';
+import { pklPlacements, schools, schoolBatches, studentProfiles, users } from '$lib/server/db/schema';
 import { logAudit } from '$lib/server/auth';
 import { deriveBatchStatus, formatBatchLabel, todayWibIso, type BatchStatus } from '$lib/batch';
 import type { Actions, PageServerLoad } from './$types';
@@ -285,12 +285,48 @@ export const actions: Actions = {
 
 		try {
 			const deleted = await db.transaction(async (tx) => {
+				const batchStudents = await tx
+					.select({
+						studentId: studentProfiles.id,
+						userId: studentProfiles.userId
+					})
+					.from(pklPlacements)
+					.innerJoin(studentProfiles, eq(pklPlacements.studentId, studentProfiles.id))
+					.where(eq(pklPlacements.batchId, id));
+
 				await tx.delete(pklPlacements).where(eq(pklPlacements.batchId, id));
 				const [row] = await tx
 					.delete(schoolBatches)
 					.where(eq(schoolBatches.id, id))
 					.returning({ id: schoolBatches.id, schoolId: schoolBatches.schoolId });
-				return row ?? null;
+
+				if (!row) return null;
+
+				let deletedUsersCount = 0;
+				const studentIds = [...new Set(batchStudents.map((s) => s.studentId))];
+				if (studentIds.length > 0) {
+					const remaining = await tx
+						.select({ studentId: pklPlacements.studentId })
+						.from(pklPlacements)
+						.where(inArray(pklPlacements.studentId, studentIds));
+					const keepSet = new Set(remaining.map((r) => r.studentId));
+					const orphanUserIds = [
+						...new Set(
+							batchStudents
+								.filter((s) => !keepSet.has(s.studentId))
+								.map((s) => s.userId)
+						)
+					];
+					if (orphanUserIds.length > 0) {
+						const removedUsers = await tx
+							.delete(users)
+							.where(and(inArray(users.id, orphanUserIds), eq(users.role, 'SISWA')))
+							.returning({ id: users.id });
+						deletedUsersCount = removedUsers.length;
+					}
+				}
+
+				return { ...row, deletedUsersCount };
 			});
 
 			if (!deleted) {
@@ -298,7 +334,8 @@ export const actions: Actions = {
 			}
 
 			await logAudit(locals.user.id, 'delete_batch', 'school_batches', id, {
-				schoolId: deleted.schoolId
+				schoolId: deleted.schoolId,
+				deletedUsersCount: deleted.deletedUsersCount
 			});
 			return { success: true, message: 'Batch berhasil dihapus.' };
 		} catch (err) {
