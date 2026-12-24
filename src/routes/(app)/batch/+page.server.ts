@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { db } from '$lib/server/db';
 import { pklPlacements, schools, schoolBatches } from '$lib/server/db/schema';
 import { logAudit } from '$lib/server/auth';
-import { deriveBatchStatus, formatBatchLabel, type BatchStatus } from '$lib/batch';
+import { deriveBatchStatus, formatBatchLabel, todayWibIso, type BatchStatus } from '$lib/batch';
 import type { Actions, PageServerLoad } from './$types';
 
 const BATCH_STATUSES = ['Terjadwal', 'Berjalan', 'Selesai', 'Batal'] as const;
@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const activeYear = /^\d{4}$/.test(yearParam) ? yearParam : '';
 	const schoolParam = url.searchParams.get('school')?.trim() ?? '';
 
-	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayIso = todayWibIso();
 	const statusCondition = (st: BatchStatus) => {
 		if (st === 'Batal') return eq(schoolBatches.status, 'Batal');
 		if (st === 'Terjadwal') return and(ne(schoolBatches.status, 'Batal'), gt(schoolBatches.tglMulai, todayIso));
@@ -269,7 +269,7 @@ export const actions: Actions = {
 
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '').trim();
-		if (!id) {
+		if (!z.string().uuid().safeParse(id).success) {
 			return fail(400, { error: 'ID batch tidak valid.' });
 		}
 

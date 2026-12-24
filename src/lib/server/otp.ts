@@ -102,23 +102,29 @@ export async function issueOtpForUser(
 	const otp = String(randomInt(100000, 999999));
 	const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 
-	await db.transaction(async (tx) => {
+	const otpId = await db.transaction(async (tx) => {
 		await tx
 			.update(passwordResetOtps)
 			.set({ usedAt: new Date() })
 			.where(and(eq(passwordResetOtps.userId, userId), isNull(passwordResetOtps.usedAt)));
 
-		await tx.insert(passwordResetOtps).values({
-			userId,
-			codeHash: hashOtp(otp),
-			expiresAt
-		});
+		const [inserted] = await tx
+			.insert(passwordResetOtps)
+			.values({
+				userId,
+				codeHash: hashOtp(otp),
+				expiresAt
+			})
+			.returning({ id: passwordResetOtps.id });
+
+		return inserted.id;
 	});
 
 	try {
 		await sendOtpEmail(email, otp);
 	} catch (err) {
 		console.error('[SMTP error]', err);
+		await db.delete(passwordResetOtps).where(eq(passwordResetOtps.id, otpId));
 		return {
 			ok: false,
 			status: 500,
@@ -137,43 +143,46 @@ export async function verifyUserOtp(
 	userId: string,
 	otp: string
 ): Promise<{ ok: true; otpRecordId: string } | { ok: false; error: string }> {
-	const [otpRecord] = await db
-		.select()
-		.from(passwordResetOtps)
-		.where(
-			and(
-				eq(passwordResetOtps.userId, userId),
-				isNull(passwordResetOtps.usedAt),
-				gt(passwordResetOtps.expiresAt, new Date())
+	return db.transaction(async (tx) => {
+		const [otpRecord] = await tx
+			.select()
+			.from(passwordResetOtps)
+			.where(
+				and(
+					eq(passwordResetOtps.userId, userId),
+					isNull(passwordResetOtps.usedAt),
+					gt(passwordResetOtps.expiresAt, new Date())
+				)
 			)
-		)
-		.orderBy(desc(passwordResetOtps.createdAt))
-		.limit(1);
+			.orderBy(desc(passwordResetOtps.createdAt))
+			.limit(1)
+			.for('update');
 
-	if (!otpRecord || otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
-		return { ok: false, error: 'Kode OTP tidak valid atau kedaluwarsa' };
-	}
+		if (!otpRecord || otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
+			return { ok: false, error: 'Kode OTP tidak valid atau kedaluwarsa' };
+		}
 
-	if (otpRecord.codeHash !== hashOtp(otp)) {
-		const nextAttempts = otpRecord.attempts + 1;
-		await db
-			.update(passwordResetOtps)
-			.set({
-				attempts: nextAttempts,
-				usedAt: nextAttempts >= MAX_OTP_ATTEMPTS ? new Date() : null
-			})
-			.where(eq(passwordResetOtps.id, otpRecord.id));
+		if (otpRecord.codeHash !== hashOtp(otp)) {
+			const nextAttempts = otpRecord.attempts + 1;
+			await tx
+				.update(passwordResetOtps)
+				.set({
+					attempts: nextAttempts,
+					usedAt: nextAttempts >= MAX_OTP_ATTEMPTS ? new Date() : null
+				})
+				.where(eq(passwordResetOtps.id, otpRecord.id));
 
-		return {
-			ok: false,
-			error:
-				nextAttempts >= MAX_OTP_ATTEMPTS
-					? 'Terlalu banyak percobaan. Silakan minta kode OTP baru.'
-					: 'Kode OTP tidak valid atau kedaluwarsa'
-		};
-	}
+			return {
+				ok: false,
+				error:
+					nextAttempts >= MAX_OTP_ATTEMPTS
+						? 'Terlalu banyak percobaan. Silakan minta kode OTP baru.'
+						: 'Kode OTP tidak valid atau kedaluwarsa'
+			};
+		}
 
-	return { ok: true, otpRecordId: otpRecord.id };
+		return { ok: true, otpRecordId: otpRecord.id };
+	});
 }
 
 export async function findActiveUserByEmail(email: string) {

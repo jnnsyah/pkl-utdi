@@ -1,13 +1,13 @@
 import { eq, and, ne, gt, lte, gte, sql, asc } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { schools, schoolBatches, pklPlacements } from '$lib/server/db/schema';
-import { deriveBatchStatus, formatBatchLabel } from '$lib/batch';
+import { deriveBatchStatus, formatBatchLabel, todayWibIso } from '$lib/batch';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
 	const isAdmin = user.role === 'ADMIN';
-	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayIso = todayWibIso();
 
 	const runningWhere = and(
 		ne(schoolBatches.status, 'Batal'),

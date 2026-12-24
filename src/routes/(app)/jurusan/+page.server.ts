@@ -87,7 +87,7 @@ export const actions: Actions = {
 
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '').trim();
-		if (!id) {
+		if (!z.string().uuid().safeParse(id).success) {
 			return fail(400, { error: 'ID jurusan tidak valid.' });
 		}
 
@@ -138,7 +138,7 @@ export const actions: Actions = {
 
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '').trim();
-		if (!id) {
+		if (!z.string().uuid().safeParse(id).success) {
 			return fail(400, { error: 'ID jurusan tidak valid.' });
 		}
 

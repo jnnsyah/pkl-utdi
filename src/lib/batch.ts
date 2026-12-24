@@ -22,13 +22,24 @@ export function formatDateId(dateStr: string | null | undefined): string {
 	return dateFmt.format(new Date(`${dateStr}T00:00:00Z`));
 }
 
+const wibDateFmt = new Intl.DateTimeFormat('en-CA', {
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	timeZone: 'Asia/Jakarta'
+});
+
+export function todayWibIso(date: Date = new Date()): string {
+	return wibDateFmt.format(date);
+}
+
 export type BatchStatus = 'Terjadwal' | 'Berjalan' | 'Selesai' | 'Batal';
 
 export function deriveBatchStatus(
 	tglMulai: string,
 	tglSelesai: string,
 	storedStatus?: BatchStatus | null,
-	todayIso = new Date().toISOString().slice(0, 10)
+	todayIso = todayWibIso()
 ): BatchStatus {
 	if (storedStatus === 'Batal') return 'Batal';
 	if (todayIso < tglMulai) return 'Terjadwal';

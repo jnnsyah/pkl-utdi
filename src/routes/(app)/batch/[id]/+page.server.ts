@@ -19,6 +19,7 @@ import type { Actions, PageServerLoad } from './$types';
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 500;
 const KELAS_OPTIONS = ['X', 'XI', 'XII', 'XIII'] as const;
+const uuidSchema = z.string().uuid();
 
 const studentRowSchema = z.object({
 	nisn: z
@@ -89,6 +90,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const { user } = await parent();
 	const isAdmin = user.role === 'ADMIN';
 
+	if (!uuidSchema.safeParse(params.id).success) {
+		error(404, 'Batch tidak ditemukan');
+	}
+
 	const [batch] = await db
 		.select({
 			id: schoolBatches.id,
@@ -157,6 +162,9 @@ export const actions: Actions = {
 		if (!locals.user || locals.user.role !== 'ADMIN') {
 			return fail(403, { error: 'Akses ditolak.' });
 		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
 		const [batch] = await db
 			.select({
 				tglMulai: schoolBatches.tglMulai,
@@ -190,6 +198,9 @@ export const actions: Actions = {
 	addStudent: async ({ params, request, locals }) => {
 		if (!locals.user || locals.user.role !== 'ADMIN') {
 			return fail(403, { error: 'Akses ditolak.' });
+		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
 		}
 
 		const [batch] = await db
@@ -298,6 +309,9 @@ export const actions: Actions = {
 	previewImport: async ({ params, request, locals }) => {
 		if (!locals.user || locals.user.role !== 'ADMIN') {
 			return fail(403, { error: 'Akses ditolak.' });
+		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
 		}
 
 		const [batch] = await db
@@ -448,6 +462,9 @@ export const actions: Actions = {
 		if (!locals.user || locals.user.role !== 'ADMIN') {
 			return fail(403, { error: 'Akses ditolak.' });
 		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
 
 		const [batch] = await db
 			.select()
@@ -465,43 +482,104 @@ export const actions: Actions = {
 		} catch {
 			return fail(400, { error: 'Payload import tidak valid.' });
 		}
+		if (!Array.isArray(rows)) {
+			return fail(400, { error: 'Payload import tidak valid.' });
+		}
 
-		const toInsert = rows.filter((r) => r.status === 'baru');
+		const toInsert = rows.filter((r) => r && r.status === 'baru');
 		if (toInsert.length === 0) {
 			return fail(400, { error: 'Tidak ada baris baru untuk diimport.' });
 		}
+		if (toInsert.length > MAX_IMPORT_ROWS) {
+			return fail(400, { error: `Maksimal ${MAX_IMPORT_ROWS} baris per import.` });
+		}
+
+		const validated: Array<{
+			nisn: string | null;
+			nama: string;
+			email: string;
+			kelas: string | null;
+			jurusan: string | null;
+		}> = [];
+		const seenEmails = new Set<string>();
+		const seenNisns = new Set<string>();
+
+		for (const item of toInsert) {
+			const parsed = studentRowSchema.safeParse({
+				nisn: item.nisn || undefined,
+				nama: item.nama,
+				email: item.email,
+				kelas: item.kelas || undefined,
+				jurusan: item.jurusan || undefined
+			});
+			if (!parsed.success) continue;
+			const d = parsed.data;
+			if (seenEmails.has(d.email) || (d.nisn && seenNisns.has(d.nisn))) continue;
+			seenEmails.add(d.email);
+			if (d.nisn) seenNisns.add(d.nisn);
+			validated.push(d);
+		}
+
+		if (validated.length === 0) {
+			return fail(400, { error: 'Tidak ada baris valid untuk diimport.' });
+		}
+
+		const emails = validated.map((v) => v.email);
+		const nisns = validated.map((v) => v.nisn).filter(Boolean) as string[];
+		const [existingUsers, existingNisns, activeMajors] = await Promise.all([
+			db.select({ email: users.email }).from(users).where(inArray(users.email, emails)),
+			nisns.length > 0
+				? db
+						.select({ nisn: studentProfiles.nisn })
+						.from(studentProfiles)
+						.where(inArray(studentProfiles.nisn, nisns))
+				: Promise.resolve([]),
+			db
+				.select({ id: majors.id, kode: majors.kode })
+				.from(majors)
+				.where(eq(majors.isActive, true))
+		]);
+
+		const dbEmails = new Set(existingUsers.map((u) => u.email.toLowerCase()));
+		const dbNisns = new Set(existingNisns.map((r) => r.nisn).filter(Boolean) as string[]);
+		const majorMap = new Map(activeMajors.map((m) => [m.kode.toUpperCase(), m.id]));
+
+		const ready = validated.filter((d) => {
+			if (dbEmails.has(d.email)) return false;
+			if (d.nisn && dbNisns.has(d.nisn)) return false;
+			if (d.jurusan && !majorMap.has(d.jurusan)) return false;
+			return true;
+		});
+
+		if (ready.length === 0) {
+			return fail(400, { error: 'Semua baris sudah terdaftar atau jurusan tidak valid.' });
+		}
+
+		// Hash passwords before opening the DB transaction so Argon2 CPU work never holds a connection
+		const prepared = await Promise.all(
+			ready.map(async (d) => {
+				const tempPassword = generateTempPassword();
+				const passwordHash = await hashPassword(tempPassword);
+				return {
+					...d,
+					majorId: d.jurusan ? (majorMap.get(d.jurusan) ?? null) : null,
+					tempPassword,
+					passwordHash
+				};
+			})
+		);
 
 		const credentials: Array<{ nama: string; email: string; tempPassword: string }> = [];
 
 		try {
 			await db.transaction(async (tx) => {
-				for (const item of toInsert) {
-					const parsed = studentRowSchema.safeParse({
-						nisn: item.nisn || undefined,
-						nama: item.nama,
-						email: item.email,
-						kelas: item.kelas || undefined,
-						jurusan: item.jurusan || undefined
-					});
-					if (!parsed.success) continue;
-
-					const d = parsed.data;
-					const [dup] = await tx
-						.select({ id: users.id })
-						.from(users)
-						.where(eq(users.email, d.email));
-					if (dup) continue;
-
-					const tempPassword = generateTempPassword();
-					const passwordHash = await hashPassword(tempPassword);
-					const majorId = await resolveMajorId(tx as unknown as typeof db, d.jurusan);
-
+				for (const item of prepared) {
 					const [newUser] = await tx
 						.insert(users)
 						.values({
-							email: d.email,
-							passwordHash,
-							nama: d.nama,
+							email: item.email,
+							passwordHash: item.passwordHash,
+							nama: item.nama,
 							role: 'SISWA',
 							isActive: true,
 							mustChangePassword: true
@@ -513,9 +591,9 @@ export const actions: Actions = {
 						.values({
 							userId: newUser.id,
 							sekolahId: batch.schoolId,
-							majorId,
-							nisn: d.nisn,
-							kelas: d.kelas
+							majorId: item.majorId,
+							nisn: item.nisn,
+							kelas: item.kelas
 						})
 						.returning({ id: studentProfiles.id });
 
@@ -527,13 +605,17 @@ export const actions: Actions = {
 						status: 'Aktif'
 					});
 
-					credentials.push({ nama: d.nama, email: d.email, tempPassword });
+					credentials.push({
+						nama: item.nama,
+						email: item.email,
+						tempPassword: item.tempPassword
+					});
 				}
 			});
 
 			await logAudit(locals.user.id, 'import_xlsx', 'student_profiles', batch.id, {
 				inserted: credentials.length,
-				skipped: rows.length - toInsert.length
+				skipped: rows.length - credentials.length
 			});
 
 			return {
@@ -542,6 +624,12 @@ export const actions: Actions = {
 				credentials
 			};
 		} catch (err) {
+			const code =
+				(err as { code?: string; cause?: { code?: string } })?.code ??
+				(err as { cause?: { code?: string } })?.cause?.code;
+			if (code === '23505') {
+				return fail(409, { error: 'Sebagian email atau NISN sudah terdaftar. Muat ulang preview.' });
+			}
 			console.error('[batch.commitImport]', err);
 			return fail(500, { error: 'Gagal menyimpan hasil import siswa.' });
 		}

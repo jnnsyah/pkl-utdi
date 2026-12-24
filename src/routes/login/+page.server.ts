@@ -10,7 +10,10 @@ import {
 	logAudit,
 	getGoogleOAuthClient
 } from '$lib/server/auth';
+import { RateLimiter } from '$lib/server/rate-limit';
 import type { Actions, PageServerLoad } from './$types';
+
+const loginLimiter = new RateLimiter(10, 15 * 60 * 1000);
 
 const loginSchema = z.object({
 	email: z.string().trim().toLowerCase().email(),
@@ -32,7 +35,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 };
 
 export const actions: Actions = {
-	default: async ({ request, cookies }) => {
+	default: async ({ request, cookies, getClientAddress }) => {
 		const formData = await request.formData();
 		const parsed = loginSchema.safeParse({
 			email: formData.get('email'),
@@ -44,10 +47,21 @@ export const actions: Actions = {
 		}
 
 		const { email, password } = parsed.data;
+		const ipKey = `ip:${getClientAddress()}`;
+		const emailKey = `email:${email}`;
+
+		if (loginLimiter.isLimited(ipKey) || loginLimiter.isLimited(emailKey)) {
+			return fail(429, {
+				error: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.'
+			});
+		}
+
 		const [user] = await db.select().from(users).where(eq(users.email, email));
 
 		if (!user || !user.isActive) {
-			return fail(400, { error: 'Akun tidak terdaftar atau tidak aktif.' });
+			loginLimiter.recordFailure(ipKey);
+			loginLimiter.recordFailure(emailKey);
+			return fail(400, { error: 'Email atau password salah.' });
 		}
 
 		if (!user.passwordHash) {
@@ -56,9 +70,12 @@ export const actions: Actions = {
 
 		const valid = await verifyPassword(user.passwordHash, password);
 		if (!valid) {
+			loginLimiter.recordFailure(ipKey);
+			loginLimiter.recordFailure(emailKey);
 			return fail(400, { error: 'Email atau password salah.' });
 		}
 
+		loginLimiter.reset(emailKey);
 		const { token, expiresAt } = await createSession(user.id);
 		setSessionCookie(cookies, token, expiresAt);
 		await logAudit(user.id, 'login', 'users', user.id, { method: 'password' });

@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
-import { passwordResetOtps, users } from '$lib/server/db/schema';
+import { passwordResetOtps, sessions, users } from '$lib/server/db/schema';
 import { hashPassword, logAudit } from '$lib/server/auth';
 import {
 	clearOtpPendingCookie,
@@ -136,6 +136,11 @@ export const actions: Actions = {
 				.update(passwordResetOtps)
 				.set({ usedAt: new Date() })
 				.where(eq(passwordResetOtps.id, verified.otpRecordId));
+			if (locals.session) {
+				await tx
+					.delete(sessions)
+					.where(and(eq(sessions.userId, locals.user!.id), ne(sessions.id, locals.session.id)));
+			}
 		});
 
 		clearOtpPendingCookie(cookies, COOKIE_PATH);

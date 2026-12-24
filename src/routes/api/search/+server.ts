@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { and, eq, gte, ilike, lte, ne, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { users, schools, studentProfiles, pklPlacements, schoolBatches } from '$lib/server/db/schema';
+import { todayWibIso } from '$lib/batch';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url, locals }) => {
@@ -16,7 +17,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 
 	const pattern = `%${raw}%`;
 	const isAdmin = locals.user.role === 'ADMIN';
-	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayIso = todayWibIso();
 
 	const studentRows = await db
 		.select({

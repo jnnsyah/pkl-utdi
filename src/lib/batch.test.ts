@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { formatBatchLabel, formatDateId, batchYearFromDate, deriveBatchStatus } from './batch';
+import {
+	formatBatchLabel,
+	formatDateId,
+	batchYearFromDate,
+	deriveBatchStatus,
+	todayWibIso
+} from './batch';
 
 describe('batch helpers', () => {
+	it('computes today in Asia/Jakarta (WIB) rather than UTC', () => {
+		// 2026-12-23 20:00 UTC is already 2026-12-24 03:00 WIB
+		expect(todayWibIso(new Date('2026-12-23T20:00:00Z'))).toBe('2026-12-24');
+		// 2026-12-23 16:59 UTC is still 2026-12-23 23:59 WIB
+		expect(todayWibIso(new Date('2026-12-23T16:59:59Z'))).toBe('2026-12-23');
+	});
 	it('formats batch label in UTC without timezone shift', () => {
 		expect(formatBatchLabel('2026-05-04')).toBe('Mei 2026');
 		expect(formatBatchLabel('2026-01-01')).toBe('Januari 2026');

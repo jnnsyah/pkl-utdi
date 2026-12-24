@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { asc, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '$lib/server/db';
 import {
 	majors,
@@ -15,6 +16,10 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const { user } = await parent();
 	if (user.role !== 'ADMIN') {
 		redirect(302, '/');
+	}
+
+	if (!z.string().uuid().safeParse(params.id).success) {
+		error(404, 'Sekolah tidak ditemukan');
 	}
 
 	const [school] = await db.select().from(schools).where(eq(schools.id, params.id));

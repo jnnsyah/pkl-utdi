@@ -5,10 +5,13 @@ import { db } from '$lib/server/db';
 import { passwordResetOtps, sessions, users } from '$lib/server/db/schema';
 import { hashPassword, logAudit } from '$lib/server/auth';
 import {
+	OTP_RESEND_COOLDOWN_MS,
+	OTP_TTL_MS,
 	clearOtpPendingCookie,
 	findActiveUserByEmail,
 	issueOtpForUser,
 	readOtpPendingCookie,
+	setOtpPendingCookie,
 	verifyUserOtp
 } from '$lib/server/otp';
 import type { Actions, PageServerLoad } from './$types';
@@ -42,7 +45,16 @@ export const actions: Actions = {
 		const user = await findActiveUserByEmail(email);
 
 		if (!user) {
-			return fail(400, { error: 'Email tidak terdaftar atau tidak aktif.' });
+			const expiresAt = Date.now() + OTP_TTL_MS;
+			const resendAt = Date.now() + OTP_RESEND_COOLDOWN_MS;
+			setOtpPendingCookie(cookies, COOKIE_PATH, email, expiresAt, resendAt);
+			return {
+				step: 'verify' as const,
+				email,
+				expiresAt,
+				resendAt,
+				message: 'Jika email terdaftar dan aktif, kode OTP 6 digit telah dikirim.'
+			};
 		}
 
 		const existingExpiresAt = Number(formData.get('expiresAt')) || 0;
@@ -72,7 +84,7 @@ export const actions: Actions = {
 			email,
 			expiresAt: result.expiresAt,
 			resendAt: result.resendAt,
-			message: 'Kode OTP 6 digit telah dikirim ke email Anda.'
+			message: 'Jika email terdaftar dan aktif, kode OTP 6 digit telah dikirim.'
 		};
 	},
 

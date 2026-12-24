@@ -11,7 +11,7 @@ import {
 	users
 } from '$lib/server/db/schema';
 import { logAudit } from '$lib/server/auth';
-import { formatBatchLabel } from '$lib/batch';
+import { formatBatchLabel, todayWibIso } from '$lib/batch';
 import type { Actions, PageServerLoad } from './$types';
 
 const PLACEMENT_STATUSES = ['Aktif', 'Selesai', 'Ditarik', 'Batal'] as const;
@@ -60,7 +60,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		? (rawStatus as (typeof PLACEMENT_STATUSES)[number])
 		: '';
 
-	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayIso = todayWibIso();
 	const conditions = [];
 
 	if (!isAdmin) {

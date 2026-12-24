@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '$lib/server/db';
 import {
 	majors,
@@ -9,12 +10,16 @@ import {
 	studentProfiles,
 	users
 } from '$lib/server/db/schema';
-import { deriveBatchStatus, formatBatchLabel } from '$lib/batch';
+import { deriveBatchStatus, formatBatchLabel, todayWibIso } from '$lib/batch';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { user } = await parent();
 	const isAdmin = user.role === 'ADMIN';
+
+	if (!z.string().uuid().safeParse(params.id).success) {
+		error(404, 'Siswa tidak ditemukan');
+	}
 
 	const [student] = await db
 		.select({
@@ -55,7 +60,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		.where(eq(pklPlacements.studentId, student.id))
 		.orderBy(desc(schoolBatches.tglMulai));
 
-	const todayIso = new Date().toISOString().slice(0, 10);
+	const todayIso = todayWibIso();
 	const placements = rawPlacements.map((p) => ({
 		...p,
 		batchStatus: deriveBatchStatus(p.tglMulai, p.tglSelesai, p.batchStatus, todayIso),
