@@ -1,13 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import {
-		LayoutDashboard,
-		Building2,
-		Layers,
-		GraduationCap,
-		Users,
-		UserCheck,
-		ScrollText,
 		Search,
 		LogOut,
 		PanelLeftClose,
@@ -15,20 +8,9 @@
 		Menu,
 		X
 	} from 'lucide-svelte';
+	import { getMainNav, getSystemNav, type NavUser } from '$lib/navigation';
 
-	export interface NavUser {
-		id: string;
-		nama: string;
-		email: string;
-		role: 'ADMIN' | 'MENTOR' | 'SISWA';
-	}
-
-	interface NavItem {
-		label: string;
-		href: string;
-		icon: typeof LayoutDashboard;
-		soon?: boolean;
-	}
+	export type { NavUser };
 
 	interface Props {
 		user: NavUser;
@@ -44,27 +26,8 @@
 	const isCollapsed = $derived(collapsed && !hovered);
 	const isHoverExpanded = $derived(collapsed && hovered);
 
-	const adminMainNav: NavItem[] = [
-		{ label: 'Ringkasan', href: '/', icon: LayoutDashboard },
-		{ label: 'Sekolah', href: '/sekolah', icon: Building2 },
-		{ label: 'Jurusan', href: '/jurusan', icon: GraduationCap },
-		{ label: 'Batch', href: '/batch', icon: Layers },
-		{ label: 'Siswa', href: '/siswa', icon: Users },
-		{ label: 'Mentor & User', href: '/mentor', icon: UserCheck }
-	];
-
-	const adminSystemNav: NavItem[] = [
-		{ label: 'Audit Log', href: '/audit-log', icon: ScrollText, soon: true }
-	];
-
-	const mentorMainNav: NavItem[] = [
-		{ label: 'Ringkasan', href: '/', icon: LayoutDashboard },
-		{ label: 'Batch Berjalan', href: '/batch', icon: Layers },
-		{ label: 'Siswa', href: '/siswa', icon: Users }
-	];
-
-	const mainNav = $derived(user.role === 'ADMIN' ? adminMainNav : mentorMainNav);
-	const systemNav = $derived(user.role === 'ADMIN' ? adminSystemNav : []);
+	const mainNav = $derived(getMainNav(user.role));
+	const systemNav = $derived(getSystemNav(user.role));
 
 	function isActive(href: string): boolean {
 		const pathname = page.url.pathname;

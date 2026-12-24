@@ -103,4 +103,4 @@
 	</main>
 </div>
 
-<GlobalSearch open={searchOpen} onClose={() => (searchOpen = false)} />
+<GlobalSearch open={searchOpen} userRole={data.user.role} onClose={() => (searchOpen = false)} />

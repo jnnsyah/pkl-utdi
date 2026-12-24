@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { Search, X, Building2, Users, UserCheck } from 'lucide-svelte';
+	import { searchMenus, type UserRole } from '$lib/navigation';
 
 	interface SearchResultItem {
 		type: 'student' | 'school' | 'mentor';
@@ -12,10 +13,11 @@
 
 	interface Props {
 		open: boolean;
+		userRole: UserRole;
 		onClose: () => void;
 	}
 
-	let { open, onClose }: Props = $props();
+	let { open, userRole, onClose }: Props = $props();
 
 	let query = $state('');
 	let loading = $state(false);
@@ -23,10 +25,13 @@
 	let inputEl: HTMLInputElement | undefined = $state();
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const menuResults = $derived(searchMenus(query, userRole));
+
 	$effect(() => {
 		if (open) {
 			query = '';
 			results = [];
+			loading = false;
 			setTimeout(() => inputEl?.focus(), 20);
 		}
 	});
@@ -63,7 +68,18 @@
 		}
 	}
 
-	const typeLabels = {
+	function navigateTo(href: string) {
+		onClose();
+		goto(href);
+	}
+
+	function getResultHref(item: SearchResultItem): string {
+		if (item.type === 'school') return `/sekolah/${item.id}`;
+		if (item.type === 'student') return `/siswa/${item.id}`;
+		return `/mentor?q=${encodeURIComponent(item.title)}`;
+	}
+
+	const typeLabels: Record<SearchResultItem['type'], string> = {
 		student: 'Siswa',
 		school: 'Sekolah',
 		mentor: 'Mentor'
@@ -95,7 +111,7 @@
 					type="text"
 					value={query}
 					oninput={(e) => handleInput(e.currentTarget.value)}
-					placeholder="Cari nama siswa, NISN, email, sekolah, atau NIM mentor..."
+					placeholder="Cari menu, nama siswa, NISN, email, sekolah, atau NIM mentor..."
 					class="w-full bg-transparent text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
 				/>
 				<button
@@ -113,74 +129,75 @@
 					<p class="px-3 py-6 text-center text-xs text-zinc-500">
 						Ketik minimal 2 karakter untuk mencari.
 					</p>
-				{:else if loading}
+				{:else if loading && menuResults.length === 0 && results.length === 0}
 					<p class="px-3 py-6 text-center text-xs text-zinc-500">Mencari...</p>
-				{:else if results.length === 0}
+				{:else if !loading && menuResults.length === 0 && results.length === 0}
 					<p class="px-3 py-6 text-center text-xs text-zinc-500">
 						Tidak ada hasil untuk "{query}".
 					</p>
 				{:else}
 					<ul class="space-y-0.5">
+						{#each menuResults as item (item.href)}
+							<li>
+								<button
+									type="button"
+									onclick={() => navigateTo(item.href)}
+									class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
+								>
+									<div class="flex min-w-0 items-center gap-2.5">
+										<item.icon class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+										<div class="min-w-0">
+											<p class="truncate text-sm font-medium text-zinc-900">{item.label}</p>
+											{#if item.subtitle}
+												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
+											{/if}
+										</div>
+									</div>
+									<div class="flex shrink-0 items-center gap-2">
+										<span class="font-mono text-[11px] text-zinc-500">{item.href}</span>
+										<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
+											Menu
+										</span>
+									</div>
+								</button>
+							</li>
+						{/each}
+
 						{#each results as item (`${item.type}-${item.id}`)}
 							<li>
-								{#if item.type === 'school' || item.type === 'student'}
-									<button
-										type="button"
-										onclick={() => {
-											onClose();
-											goto(item.type === 'school' ? `/sekolah/${item.id}` : `/siswa/${item.id}`);
-										}}
-										class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
-									>
-										<div class="flex min-w-0 items-center gap-2.5">
-											{#if item.type === 'school'}
-												<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-											{:else}
-												<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-											{/if}
-											<div class="min-w-0">
-												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
-												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
-											</div>
-										</div>
-										<div class="flex shrink-0 items-center gap-2">
-											{#if item.meta}
-												<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
-											{/if}
-											<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
-												{typeLabels[item.type]}
-											</span>
-										</div>
-									</button>
-								{:else}
-									<button
-										type="button"
-										onclick={() => {
-											onClose();
-											goto(`/mentor?q=${encodeURIComponent(item.title)}`);
-										}}
-										class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
-									>
-										<div class="flex min-w-0 items-center gap-2.5">
+								<button
+									type="button"
+									onclick={() => navigateTo(getResultHref(item))}
+									class="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-zinc-50"
+								>
+									<div class="flex min-w-0 items-center gap-2.5">
+										{#if item.type === 'school'}
+											<Building2 class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+										{:else if item.type === 'student'}
+											<Users class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
+										{:else}
 											<UserCheck class="h-4 w-4 shrink-0 text-zinc-400" strokeWidth={1.5} />
-											<div class="min-w-0">
-												<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
-												<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
-											</div>
+										{/if}
+										<div class="min-w-0">
+											<p class="truncate text-sm font-medium text-zinc-900">{item.title}</p>
+											<p class="truncate text-xs text-zinc-500">{item.subtitle}</p>
 										</div>
-										<div class="flex shrink-0 items-center gap-2">
-											{#if item.meta}
-												<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
-											{/if}
-											<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
-												{typeLabels[item.type]}
-											</span>
-										</div>
-									</button>
-								{/if}
+									</div>
+									<div class="flex shrink-0 items-center gap-2">
+										{#if item.meta}
+											<span class="font-mono text-[11px] text-zinc-500">{item.meta}</span>
+										{/if}
+										<span class="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600">
+											{typeLabels[item.type]}
+										</span>
+									</div>
+								</button>
 							</li>
 						{/each}
 					</ul>
+					{#if loading}
+						<p class="px-3 py-2 text-center text-[11px] text-zinc-400">Mencari data...</p>
+					{/if}
 				{/if}
 			</div>
 
