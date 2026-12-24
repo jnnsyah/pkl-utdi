@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { formatBatchLabel } from '$lib/batch';
 import { logAudit } from '$lib/server/auth';
 import { credentialsPayloadSchema } from '$lib/server/batch-credentials';
 import { db } from '$lib/server/db';
@@ -58,7 +57,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	}
 
 	const allowedEmails = new Set(batchStudents.map((s) => s.email.toLowerCase()));
-	const batchLabel = formatBatchLabel(batch.tglMulai, batch.catatanLabel);
 	const actorId = locals.user.id;
 	const items = parsed.data.credentials;
 	const SEND_CONCURRENCY = 5;
@@ -100,8 +98,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 										to: item.email,
 										nama: item.nama,
 										tempPassword: item.tempPassword,
-										schoolNama: batch.schoolNama,
-										batchLabel
+										schoolNama: batch.schoolNama
 									},
 									transporter
 								);

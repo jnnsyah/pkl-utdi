@@ -145,6 +145,17 @@
 		selectedStudentIds = eligibleStudents.map((s) => s.studentId);
 	}
 
+	function mergeCredentials(incoming: CredentialEntry[]) {
+		const map = new Map(activeCredentials.map((c) => [c.email, c]));
+		const nextStatuses = { ...sendStatuses };
+		for (const item of incoming) {
+			map.set(item.email, item);
+			nextStatuses[item.email] = { status: 'idle' };
+		}
+		activeCredentials = [...map.values()];
+		sendStatuses = nextStatuses;
+	}
+
 	async function bulkGenerateCredentials(action: 'xlsx' | 'email') {
 		if (selectedStudentIds.length === 0 || bulkGenerating || sendingEmails) return;
 		bulkGenerating = true;
@@ -160,10 +171,7 @@
 				return;
 			}
 			const payload = (await res.json()) as { credentials: CredentialEntry[] };
-			activeCredentials = payload.credentials;
-			sendStatuses = Object.fromEntries(
-				payload.credentials.map((c) => [c.email, { status: 'idle' as const }])
-			);
+			mergeCredentials(payload.credentials);
 			selectedStudentIds = [];
 
 			if (action === 'xlsx') {
@@ -212,10 +220,7 @@
 
 	async function sendCredentialsBulk() {
 		if (activeCredentials.length === 0 || sendingEmails) return;
-		const targets =
-			sendStats.failed > 0
-				? activeCredentials.filter((c) => sendStatuses[c.email]?.status !== 'sent')
-				: activeCredentials;
+		const targets = activeCredentials.filter((c) => sendStatuses[c.email]?.status !== 'sent');
 
 		if (targets.length === 0) return;
 
@@ -326,10 +331,7 @@
 		lastForm = form;
 		const incomingCredentials = form.credentials as CredentialEntry[] | undefined;
 		if (incomingCredentials && incomingCredentials.length > 0) {
-			activeCredentials = incomingCredentials;
-			sendStatuses = Object.fromEntries(
-				incomingCredentials.map((c) => [c.email, { status: 'idle' as const }])
-			);
+			mergeCredentials(incomingCredentials);
 		}
 		if (form.success && form.message) {
 			toast.show(form.message, 'success');
@@ -473,8 +475,10 @@
 							Mengirim ({sendStats.completed}/{sendStats.total})
 						{:else if sendStats.sent === sendStats.total}
 							Semua Terkirim
-						{:else if sendStats.failed > 0}
+						{:else if sendStats.failed > 0 && sendStats.sent + sendStats.failed === sendStats.total}
 							Kirim Ulang Gagal ({sendStats.failed})
+						{:else if sendStats.sent > 0}
+							Kirim Sisa ({sendStats.total - sendStats.sent})
 						{:else}
 							Kirim ke Email ({activeCredentials.length})
 						{/if}

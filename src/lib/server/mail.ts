@@ -73,12 +73,11 @@ export async function sendStudentCredentialEmail(
 		nama: string;
 		tempPassword: string;
 		schoolNama?: string;
-		batchLabel?: string;
 	},
 	transporter?: Transporter | null
 ): Promise<void> {
 	const { from, appUrl } = getMailConfig();
-	const loginLink = `${appUrl}/login`;
+	const loginLink = `${appUrl}/login?email=${encodeURIComponent(params.to)}`;
 	const activeTransporter = transporter === undefined ? createMailTransporter() : transporter;
 
 	if (!activeTransporter) {
@@ -87,30 +86,52 @@ export async function sendStudentCredentialEmail(
 		return;
 	}
 
-	const contextLine = [params.schoolNama, params.batchLabel].filter(Boolean).join(' · ');
 	const safeNama = escapeHtml(params.nama);
 	const safeEmail = escapeHtml(params.to);
 	const safePass = escapeHtml(params.tempPassword);
-	const safeContext = contextLine ? escapeHtml(contextLine) : '';
+	const safeSchool = params.schoolNama ? escapeHtml(params.schoolNama) : '';
 
 	await activeTransporter.sendMail({
 		from,
 		to: params.to,
-		subject: 'Kredensial Akun Siswa — PKL-Hub',
-		text: `Halo ${params.nama},\n\nAkun PKL-Hub Anda telah dibuat${contextLine ? ` (${contextLine})` : ''}.\n\nEmail: ${params.to}\nPassword Sementara: ${params.tempPassword}\n\nLogin di: ${loginLink}\nAnda akan diminta mengganti password saat pertama kali login.`,
+		subject: 'Kredensial Akun — PKL-Hub',
+		text: [
+			`Halo ${params.nama},`,
+			'',
+			`Akun PKL-Hub Anda sudah siap digunakan${params.schoolNama ? ` (${params.schoolNama})` : ''}.`,
+			'',
+			`Email: ${params.to}`,
+			`Password Sementara: ${params.tempPassword}`,
+			'',
+			`Masuk ke PKL-Hub: ${loginLink}`,
+			'',
+			'PENTING: Segera ganti password sementara Anda setelah berhasil login pertama kali.'
+		].join('\n'),
 		html: `
-			<div style="font-family: Inter, system-ui, sans-serif; color: #18181b; max-width: 440px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 8px;">
-				<p style="margin: 0 0 4px; font-size: 16px; font-weight: 600;">PKL-Hub</p>
+			<div style="font-family: Inter, system-ui, sans-serif; color: #18181b; max-width: 460px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 10px; background: #ffffff;">
+				<p style="margin: 0 0 2px; font-size: 16px; font-weight: 600;">PKL-Hub</p>
 				<p style="margin: 0 0 18px; font-size: 12px; color: #71717a;">Universitas Teknologi Digital Indonesia</p>
-				<p style="margin: 0 0 10px; font-size: 14px; color: #3f3f46;">Halo <strong>${safeNama}</strong>, akun siswa PKL-Hub Anda telah dibuat${safeContext ? ` untuk <strong>${safeContext}</strong>` : ''}.</p>
-				<div style="margin: 0 0 18px; padding: 12px 16px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 6px; font-size: 13px;">
-					<p style="margin: 0 0 6px;"><span style="color: #71717a;">Email:</span> <strong style="font-family: monospace;">${safeEmail}</strong></p>
-					<p style="margin: 0;"><span style="color: #71717a;">Password Sementara:</span> <strong style="font-family: monospace;">${safePass}</strong></p>
+
+				<p style="margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #3f3f46;">
+					Halo <strong>${safeNama}</strong>, akun PKL-Hub Anda sudah siap digunakan${safeSchool ? ` (${safeSchool})` : ''}.
+				</p>
+
+				<div style="margin: 0 0 18px; padding: 14px 16px; background: #fafafa; border: 1px solid #e4e4e7; border-radius: 8px;">
+					<p style="margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #71717a;">Email</p>
+					<code style="display: block; margin-top: 4px; padding: 8px 10px; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 600; color: #18181b; user-select: all; -webkit-user-select: all;">${safeEmail}</code>
+
+					<p style="margin: 12px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #71717a;">Password Sementara</p>
+					<code style="display: block; margin-top: 4px; padding: 8px 10px; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; color: #18181b; user-select: all; -webkit-user-select: all;">${safePass}</code>
 				</div>
-				<a href="${loginLink}" style="display: inline-block; padding: 9px 16px; background: #27272a; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 500; border-radius: 6px; margin-bottom: 18px;">
+
+				<a href="${loginLink}" style="display: inline-block; padding: 10px 18px; background: #18181b; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 500; border-radius: 6px;">
 					Masuk ke PKL-Hub
 				</a>
-				<p style="margin: 0; font-size: 12px; color: #71717a;">Segera login dan ganti password sementara Anda saat pertama kali masuk.</p>
+				<p style="margin: 8px 0 18px; font-size: 11px; color: #71717a;">Email akan terisi otomatis saat membuka halaman login.</p>
+
+				<div style="padding: 10px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; font-size: 12px; line-height: 1.45; color: #92400e;">
+					<strong>Penting:</strong> Demi keamanan akun, segera ganti password sementara Anda setelah berhasil login pertama kali.
+				</div>
 			</div>
 		`
 	});

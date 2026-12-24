@@ -10,6 +10,12 @@
 	let showPassword = $state(false);
 	let email = $state('');
 	let password = $state('');
+
+	$effect(() => {
+		if (data.prefillEmail && !email) {
+			email = data.prefillEmail;
+		}
+	});
 	let containerEl: HTMLDivElement | undefined = $state();
 	let formEl: HTMLFormElement | undefined = $state();
 	let emailFocusEl: HTMLSpanElement | undefined = $state();

@@ -20,7 +20,7 @@ const loginSchema = z.object({
 	password: z.string().min(1)
 });
 
-export const load: PageServerLoad = async ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	if (locals.user) {
 		redirect(302, locals.user.role === 'SISWA' ? '/portal' : '/');
 	}
@@ -28,9 +28,12 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	if (oauthError) {
 		cookies.delete('oauth_error', { path: '/login' });
 	}
+	const rawEmail = url.searchParams.get('email')?.trim() ?? '';
+	const prefillEmail = z.string().email().safeParse(rawEmail).success ? rawEmail : '';
 	return {
 		googleEnabled: Boolean(getGoogleOAuthClient()),
-		oauthError
+		oauthError,
+		prefillEmail
 	};
 };
 
