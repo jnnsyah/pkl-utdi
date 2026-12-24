@@ -88,6 +88,9 @@
 			</div>
 
 			<div class="mt-3 flex flex-wrap items-center gap-1.5">
+				{#if data.student.jenisKelamin}
+					<Badge>{data.student.jenisKelamin}</Badge>
+				{/if}
 				{#if data.student.kelas}
 					<Badge>Kelas {data.student.kelas}</Badge>
 				{/if}

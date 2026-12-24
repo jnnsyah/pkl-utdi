@@ -14,6 +14,7 @@ import {
 import { hashPassword, logAudit } from '$lib/server/auth';
 import { anonymizeBatchAlumni } from '$lib/server/anonymize';
 import { deriveBatchStatus, formatBatchLabel } from '$lib/batch';
+import { normalizeJenisKelamin } from '$lib/student';
 import { generateTempPassword } from '$lib/server/students';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -45,7 +46,14 @@ const studentRowSchema = z.object({
 		.string()
 		.trim()
 		.optional()
-		.transform((v) => (v && v.length > 0 ? v.toUpperCase() : null))
+		.transform((v) => (v && v.length > 0 ? v.toUpperCase() : null)),
+	jenisKelamin: z
+		.string()
+		.optional()
+		.transform((v) => normalizeJenisKelamin(v))
+		.refine((v) => v !== undefined, {
+			message: 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P)'
+		})
 });
 
 export interface ImportPreviewRow {
@@ -55,6 +63,7 @@ export interface ImportPreviewRow {
 	email: string;
 	kelas: string;
 	jurusan: string;
+	jenisKelamin: string;
 	status: 'baru' | 'duplikat' | 'error';
 	reason?: string;
 }
@@ -130,6 +139,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 				email: users.email,
 				nisn: studentProfiles.nisn,
 				kelas: studentProfiles.kelas,
+				jenisKelamin: studentProfiles.jenisKelamin,
 				jurusanKode: majors.kode,
 				status: pklPlacements.status,
 				isAnonymized: pklPlacements.isAnonymized
@@ -345,7 +355,8 @@ export const actions: Actions = {
 			nama: fd.get('nama') ?? '',
 			email: fd.get('email') ?? '',
 			kelas: fd.get('kelas') ?? undefined,
-			jurusan: fd.get('jurusan') ?? undefined
+			jurusan: fd.get('jurusan') ?? undefined,
+			jenisKelamin: fd.get('jenisKelamin')?.toString() ?? undefined
 		});
 
 		if (!parsed.success) {
@@ -399,7 +410,8 @@ export const actions: Actions = {
 						sekolahId: batch.schoolId,
 						majorId,
 						nisn: d.nisn,
-						kelas: d.kelas
+						kelas: d.kelas,
+						jenisKelamin: d.jenisKelamin
 					})
 					.returning({ id: studentProfiles.id });
 
@@ -489,7 +501,10 @@ export const actions: Actions = {
 			email: string;
 			kelas: string;
 			jurusan: string;
+			jenisKelamin: string;
 		}> = [];
+
+		const jkHeader = headers.jenis_kelamin ?? headers['jenis kelamin'];
 
 		for (let r = 2; r <= ws.rowCount; r++) {
 			const row = ws.getRow(r);
@@ -500,9 +515,11 @@ export const actions: Actions = {
 			const jurusan = headers.jurusan
 				? cellToText(row.getCell(headers.jurusan).value).toUpperCase()
 				: '';
+			const jenisKelaminRaw = jkHeader ? cellToText(row.getCell(jkHeader).value) : '';
+			const jenisKelamin = normalizeJenisKelamin(jenisKelaminRaw) ?? jenisKelaminRaw;
 
-			if (!nisn && !nama && !email && !kelas && !jurusan) continue;
-			rawRows.push({ rowNumber: r, nisn, nama, email, kelas, jurusan });
+			if (!nisn && !nama && !email && !kelas && !jurusan && !jenisKelaminRaw) continue;
+			rawRows.push({ rowNumber: r, nisn, nama, email, kelas, jurusan, jenisKelamin });
 			if (rawRows.length > MAX_IMPORT_ROWS) {
 				return fail(400, { error: `Maksimal ${MAX_IMPORT_ROWS} baris per import.` });
 			}
@@ -549,7 +566,8 @@ export const actions: Actions = {
 				nama: r.nama,
 				email: r.email,
 				kelas: r.kelas || undefined,
-				jurusan: r.jurusan || undefined
+				jurusan: r.jurusan || undefined,
+				jenisKelamin: r.jenisKelamin || undefined
 			});
 			if (!parsed.success) {
 				return {
@@ -631,6 +649,7 @@ export const actions: Actions = {
 			email: string;
 			kelas: string | null;
 			jurusan: string | null;
+			jenisKelamin: 'Laki-laki' | 'Perempuan' | null;
 		}> = [];
 		const seenEmails = new Set<string>();
 		const seenNisns = new Set<string>();
@@ -641,7 +660,8 @@ export const actions: Actions = {
 				nama: item.nama,
 				email: item.email,
 				kelas: item.kelas || undefined,
-				jurusan: item.jurusan || undefined
+				jurusan: item.jurusan || undefined,
+				jenisKelamin: item.jenisKelamin || undefined
 			});
 			if (!parsed.success) continue;
 			const d = parsed.data;
@@ -724,7 +744,8 @@ export const actions: Actions = {
 							sekolahId: batch.schoolId,
 							majorId: item.majorId,
 							nisn: item.nisn,
-							kelas: item.kelas
+							kelas: item.kelas,
+							jenisKelamin: item.jenisKelamin
 						})
 						.returning({ id: studentProfiles.id });
 

@@ -15,6 +15,7 @@
 		toast
 	} from '$lib/components/ui/index.js';
 	import { formatDateId, formatDurationMonths } from '$lib/batch';
+	import { JENIS_KELAMIN_OPTIONS } from '$lib/student';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -25,6 +26,11 @@
 		{ value: 'XI', label: 'XI' },
 		{ value: 'XII', label: 'XII' },
 		{ value: 'XIII', label: 'XIII' }
+	];
+
+	const jenisKelaminOptions = [
+		{ value: '', label: 'Kosongkan' },
+		...JENIS_KELAMIN_OPTIONS.map((jk) => ({ value: jk, label: jk }))
 	];
 
 	const majorSelectOptions = $derived([
@@ -50,6 +56,7 @@
 	let sNisn = $state('');
 	let sKelas = $state('');
 	let sJurusan = $state('');
+	let sJenisKelamin = $state('');
 
 	type PreviewRow = {
 		rowNumber: number;
@@ -58,6 +65,7 @@
 		email: string;
 		kelas: string;
 		jurusan: string;
+		jenisKelamin: string;
 		status: 'baru' | 'duplikat' | 'error';
 		reason?: string;
 	};
@@ -337,6 +345,7 @@
 			sNisn = '';
 			sKelas = '';
 			sJurusan = '';
+			sJenisKelamin = '';
 		} else if (form.error) {
 			toast.show(form.error, 'error');
 		}
@@ -621,6 +630,7 @@
 								{/if}
 								<th class="px-4 py-2.5 font-medium">Siswa</th>
 								<th class="px-4 py-2.5 font-medium">NISN</th>
+								<th class="px-4 py-2.5 font-medium">Jenis Kelamin</th>
 								<th class="px-4 py-2.5 font-medium">Kelas / Jurusan</th>
 								<th class="px-4 py-2.5 font-medium">Status</th>
 							</tr>
@@ -658,6 +668,9 @@
 									</td>
 									<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">
 										{s.nisn ?? '—'}
+									</td>
+									<td class="px-4 py-2 text-zinc-600">
+										{s.jenisKelamin ?? '—'}
 									</td>
 									<td class="px-4 py-2 text-zinc-600">
 										{[s.kelas, s.jurusanKode].filter(Boolean).join(' · ') || '—'}
@@ -729,13 +742,22 @@
 				bind:value={sKelas}
 			/>
 		</div>
-		<Select
-			label="Jurusan (opsional)"
-			name="jurusan"
-			options={majorSelectOptions}
-			placeholder="Pilih jurusan"
-			bind:value={sJurusan}
-		/>
+		<div class="grid grid-cols-2 gap-3">
+			<Select
+				label="Jenis Kelamin (opsional)"
+				name="jenisKelamin"
+				options={jenisKelaminOptions}
+				placeholder="Pilih jenis kelamin"
+				bind:value={sJenisKelamin}
+			/>
+			<Select
+				label="Jurusan (opsional)"
+				name="jurusan"
+				options={majorSelectOptions}
+				placeholder="Pilih jurusan"
+				bind:value={sJurusan}
+			/>
+		</div>
 		{#if data.majorOptions.length === 0}
 			<p class="text-[11px] text-zinc-500">
 				Belum ada jurusan. Kelola di
@@ -831,7 +853,7 @@
 									</span>
 								</div>
 								<p class="truncate text-[11px] text-zinc-500">
-									{[row.email, row.nisn ? `NISN ${row.nisn}` : null, row.kelas, row.jurusan]
+									{[row.email, row.nisn ? `NISN ${row.nisn}` : null, row.jenisKelamin, row.kelas, row.jurusan]
 										.filter(Boolean)
 										.join(' · ')}
 								</p>

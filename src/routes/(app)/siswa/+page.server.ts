@@ -12,6 +12,7 @@ import {
 } from '$lib/server/db/schema';
 import { logAudit } from '$lib/server/auth';
 import { formatBatchLabel, todayWibIso } from '$lib/batch';
+import { JENIS_KELAMIN_OPTIONS, normalizeJenisKelamin, type JenisKelamin } from '$lib/student';
 import type { Actions, PageServerLoad } from './$types';
 
 const PLACEMENT_STATUSES = ['Aktif', 'Selesai', 'Ditarik', 'Batal'] as const;
@@ -43,6 +44,13 @@ const updateStudentSchema = z.object({
 		.trim()
 		.optional()
 		.transform((v) => (v && v.length > 0 ? v.toUpperCase() : null)),
+	jenisKelamin: z
+		.string()
+		.optional()
+		.transform((v) => normalizeJenisKelamin(v))
+		.refine((v) => v !== undefined, {
+			message: 'Jenis kelamin harus Laki-laki (L) atau Perempuan (P)'
+		}),
 	status: z.enum(PLACEMENT_STATUSES)
 });
 
@@ -53,6 +61,12 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const q = url.searchParams.get('q')?.trim() ?? '';
 	const schoolParam = url.searchParams.get('school')?.trim() ?? '';
 	const jurusanParam = url.searchParams.get('jurusan')?.trim().toUpperCase() ?? '';
+	const rawJenisKelamin = url.searchParams.get('jenis_kelamin')?.trim() ?? '';
+	const activeJenisKelamin: JenisKelamin | '' = (
+		JENIS_KELAMIN_OPTIONS as readonly string[]
+	).includes(rawJenisKelamin)
+		? (rawJenisKelamin as JenisKelamin)
+		: '';
 	const rawStatus = url.searchParams.get('status')?.trim() ?? '';
 	const activeStatus = PLACEMENT_STATUSES.includes(
 		rawStatus as (typeof PLACEMENT_STATUSES)[number]
@@ -79,6 +93,10 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 
 	if (jurusanParam) {
 		conditions.push(eq(majors.kode, jurusanParam));
+	}
+
+	if (activeJenisKelamin) {
+		conditions.push(eq(studentProfiles.jenisKelamin, activeJenisKelamin));
 	}
 
 	if (activeStatus) {
@@ -109,6 +127,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				email: users.email,
 				nisn: studentProfiles.nisn,
 				kelas: studentProfiles.kelas,
+				jenisKelamin: studentProfiles.jenisKelamin,
 				jurusanKode: majors.kode,
 				status: pklPlacements.status,
 				isAnonymized: pklPlacements.isAnonymized
@@ -161,6 +180,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		activeQ: q,
 		activeSchool: schoolParam,
 		activeJurusan: jurusanParam,
+		activeJenisKelamin,
 		activeStatus,
 		schoolOptions,
 		majorOptions,
@@ -188,6 +208,7 @@ export const actions: Actions = {
 			nisn: fd.get('nisn') ?? undefined,
 			kelas: fd.get('kelas') ?? undefined,
 			jurusan: fd.get('jurusan') ?? undefined,
+			jenisKelamin: fd.get('jenisKelamin')?.toString() ?? undefined,
 			status: fd.get('status') ?? 'Aktif'
 		});
 
@@ -225,7 +246,7 @@ export const actions: Actions = {
 				await tx.update(users).set({ nama: d.nama }).where(eq(users.id, d.userId));
 				await tx
 					.update(studentProfiles)
-					.set({ nisn: d.nisn, kelas: d.kelas, majorId })
+					.set({ nisn: d.nisn, kelas: d.kelas, jenisKelamin: d.jenisKelamin, majorId })
 					.where(eq(studentProfiles.id, d.studentId));
 				await tx
 					.update(pklPlacements)

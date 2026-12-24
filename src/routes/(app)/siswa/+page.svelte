@@ -14,6 +14,7 @@
 		toast
 	} from '$lib/components/ui/index.js';
 	import { formatDurationMonths } from '$lib/batch';
+	import { JENIS_KELAMIN_OPTIONS } from '$lib/student';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -31,8 +32,19 @@
 	let formNama = $state('');
 	let formNisn = $state('');
 	let formKelas = $state('');
+	let formJenisKelamin = $state('');
 	let formJurusan = $state('');
 	let formStatus = $state<StudentRow['status']>('Aktif');
+
+	const jenisKelaminOptions = [
+		{ value: '', label: 'Kosongkan' },
+		...JENIS_KELAMIN_OPTIONS.map((jk) => ({ value: jk, label: jk }))
+	];
+
+	const jenisKelaminFilterOptions = [
+		{ value: '', label: 'Semua Gender' },
+		...JENIS_KELAMIN_OPTIONS.map((jk) => ({ value: jk, label: jk }))
+	];
 
 	const kelasOptions = [
 		{ value: '', label: 'Kosongkan' },
@@ -95,17 +107,20 @@
 	function updateQuery(next: {
 		school?: string;
 		jurusan?: string;
+		jenisKelamin?: string;
 		status?: string;
 	}) {
 		const params = new URLSearchParams();
 		const q = searchQuery.trim();
 		const school = next.school ?? data.activeSchool;
 		const jurusan = next.jurusan ?? data.activeJurusan;
+		const jenisKelamin = next.jenisKelamin ?? data.activeJenisKelamin;
 		const status = next.status ?? data.activeStatus;
 
 		if (q) params.set('q', q);
 		if (school) params.set('school', school);
 		if (jurusan) params.set('jurusan', jurusan);
+		if (jenisKelamin) params.set('jenis_kelamin', jenisKelamin);
 		if (status) params.set('status', status);
 
 		const qs = params.toString();
@@ -132,6 +147,7 @@
 		formNama = row.nama;
 		formNisn = row.nisn ?? '';
 		formKelas = row.kelas ?? '';
+		formJenisKelamin = row.jenisKelamin ?? '';
 		formJurusan = row.jurusanKode ?? '';
 		formStatus = row.status;
 		drawerOpen = true;
@@ -211,6 +227,16 @@
 
 			<Select
 				size="sm"
+				ariaLabel="Filter jenis kelamin"
+				options={jenisKelaminFilterOptions}
+				value={data.activeJenisKelamin}
+				placeholder="Semua Gender"
+				onchange={(val) => updateQuery({ jenisKelamin: val })}
+				class="w-36"
+			/>
+
+			<Select
+				size="sm"
 				ariaLabel="Filter status"
 				options={statusFilterOptions}
 				value={data.activeStatus}
@@ -236,6 +262,7 @@
 							<th class="px-4 py-2.5 font-medium">Siswa</th>
 							<th class="px-4 py-2.5 font-medium">Sekolah / Batch</th>
 							<th class="px-4 py-2.5 font-medium">NISN</th>
+							<th class="px-4 py-2.5 font-medium">Jenis Kelamin</th>
 							<th class="px-4 py-2.5 font-medium">Kelas / Jurusan</th>
 							<th class="px-4 py-2.5 font-medium">Status</th>
 							{#if data.isAdmin}
@@ -279,6 +306,9 @@
 								</td>
 								<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">
 									{s.nisn ?? '—'}
+								</td>
+								<td class="px-4 py-2 text-zinc-600">
+									{s.jenisKelamin ?? '—'}
 								</td>
 								<td class="px-4 py-2 text-zinc-600">
 									{[s.kelas, s.jurusanKode].filter(Boolean).join(' · ') || '—'}
@@ -355,13 +385,22 @@
 					bind:value={formKelas}
 				/>
 			</div>
-			<Select
-				label="Jurusan (opsional)"
-				name="jurusan"
-				options={majorFormOptions}
-				placeholder="Pilih jurusan"
-				bind:value={formJurusan}
-			/>
+			<div class="grid grid-cols-2 gap-3">
+				<Select
+					label="Jenis Kelamin (opsional)"
+					name="jenisKelamin"
+					options={jenisKelaminOptions}
+					placeholder="Pilih jenis kelamin"
+					bind:value={formJenisKelamin}
+				/>
+				<Select
+					label="Jurusan (opsional)"
+					name="jurusan"
+					options={majorFormOptions}
+					placeholder="Pilih jurusan"
+					bind:value={formJurusan}
+				/>
+			</div>
 			<Select
 				label="Status Placement"
 				name="status"

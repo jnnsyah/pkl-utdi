@@ -23,7 +23,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 		{ header: 'nama_lengkap', key: 'nama_lengkap', width: 28 },
 		{ header: 'email', key: 'email', width: 30 },
 		{ header: 'kelas', key: 'kelas', width: 12 },
-		{ header: 'jurusan', key: 'jurusan', width: 16 }
+		{ header: 'jurusan', key: 'jurusan', width: 16 },
+		{ header: 'jenis_kelamin', key: 'jenis_kelamin', width: 16 }
 	];
 
 	ws.addRow({
@@ -31,7 +32,17 @@ export const GET: RequestHandler = async ({ locals }) => {
 		nama_lengkap: 'Contoh Siswa',
 		email: 'siswa@contoh.sch.id',
 		kelas: 'XI',
-		jurusan: majorRows[0]?.kode ?? ''
+		jurusan: majorRows[0]?.kode ?? '',
+		jenis_kelamin: 'Laki-laki'
+	});
+
+	ws.addRow({
+		nisn: '0012345679',
+		nama_lengkap: 'Contoh Siswi',
+		email: 'siswi@contoh.sch.id',
+		kelas: 'XI',
+		jurusan: majorRows[0]?.kode ?? '',
+		jenis_kelamin: 'Perempuan'
 	});
 
 	for (let r = 2; r <= 501; r++) {
@@ -40,6 +51,11 @@ export const GET: RequestHandler = async ({ locals }) => {
 			type: 'list',
 			allowBlank: true,
 			formulae: ['"X,XI,XII,XIII"']
+		};
+		ws.getCell(`F${r}`).dataValidation = {
+			type: 'list',
+			allowBlank: true,
+			formulae: ['"Laki-laki,Perempuan"']
 		};
 	}
 

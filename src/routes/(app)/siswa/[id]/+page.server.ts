@@ -30,6 +30,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			email: users.email,
 			nisn: studentProfiles.nisn,
 			kelas: studentProfiles.kelas,
+			jenisKelamin: studentProfiles.jenisKelamin,
 			schoolId: schools.id,
 			schoolNama: schools.nama,
 			schoolKota: schools.kota,

@@ -28,6 +28,8 @@ export const placementStatusEnum = pgEnum('placement_status', [
 	'Batal'
 ]);
 
+export const jenisKelaminEnum = pgEnum('jenis_kelamin', ['Laki-laki', 'Perempuan']);
+
 export const users = pgTable('users', {
 	id: uuid('id').defaultRandom().primaryKey(),
 	email: text('email').notNull().unique(),
@@ -121,6 +123,7 @@ export const studentProfiles = pgTable('student_profiles', {
 		.references(() => schools.id, { onDelete: 'restrict' }),
 	majorId: uuid('major_id').references(() => majors.id, { onDelete: 'restrict' }),
 	kelas: text('kelas'),
+	jenisKelamin: jenisKelaminEnum('jenis_kelamin'),
 	nisn: text('nisn').unique()
 });
 
