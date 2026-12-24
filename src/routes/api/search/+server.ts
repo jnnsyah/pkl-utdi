@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, gte, ilike, lte, notInArray, or } from 'drizzle-orm';
+import { and, eq, gte, ilike, isNull, lte, notInArray, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { users, schools, studentProfiles, pklPlacements, schoolBatches } from '$lib/server/db/schema';
 import { todayWibIso } from '$lib/batch';
@@ -40,6 +40,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 					ilike(studentProfiles.nisn, pattern),
 					ilike(schools.nama, pattern)
 				),
+				or(isNull(pklPlacements.id), eq(pklPlacements.isAnonymized, false)),
 				isAdmin
 					? undefined
 					: and(

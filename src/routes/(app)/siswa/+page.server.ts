@@ -110,7 +110,8 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 				nisn: studentProfiles.nisn,
 				kelas: studentProfiles.kelas,
 				jurusanKode: majors.kode,
-				status: pklPlacements.status
+				status: pklPlacements.status,
+				isAnonymized: pklPlacements.isAnonymized
 			})
 			.from(pklPlacements)
 			.innerJoin(studentProfiles, eq(pklPlacements.studentId, studentProfiles.id))
@@ -195,6 +196,18 @@ export const actions: Actions = {
 		}
 
 		const d = parsed.data;
+		const [placement] = await db
+			.select({ isAnonymized: pklPlacements.isAnonymized })
+			.from(pklPlacements)
+			.where(eq(pklPlacements.id, d.placementId));
+
+		if (!placement) {
+			return fail(404, { error: 'Data penempatan tidak ditemukan.' });
+		}
+		if (placement.isAnonymized) {
+			return fail(400, { error: 'Data alumni yang sudah dianonimkan tidak dapat diubah.' });
+		}
+
 		let majorId: string | null = null;
 		if (d.jurusan) {
 			const [m] = await db

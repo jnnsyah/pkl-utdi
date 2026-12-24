@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { Search, Pencil, ArrowUpRight } from 'lucide-svelte';
 	import {
+		Badge,
 		Button,
 		Drawer,
 		EmptyState,
@@ -246,17 +247,24 @@
 						{#each pagedStudents as s (s.placementId)}
 							<tr class="h-11 transition-colors hover:bg-zinc-50/70">
 								<td class="px-4 py-2">
-									<a
-										href="/siswa/{s.studentId}"
-										class="group inline-flex items-center gap-1 font-medium text-zinc-900 hover:text-zinc-700"
-									>
-										<span>{s.nama}</span>
-										<ArrowUpRight
-											class="h-3 w-3 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100"
-											strokeWidth={1.5}
-										/>
-									</a>
-									<div class="text-[11px] text-zinc-500">{s.email}</div>
+									<div class="flex flex-wrap items-center gap-1.5">
+										<a
+											href="/siswa/{s.studentId}"
+											class="group inline-flex items-center gap-1 font-medium text-zinc-900 hover:text-zinc-700"
+										>
+											<span>{s.nama}</span>
+											<ArrowUpRight
+												class="h-3 w-3 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100"
+												strokeWidth={1.5}
+											/>
+										</a>
+										{#if s.isAnonymized}
+											<Badge>Anonim</Badge>
+										{/if}
+									</div>
+									{#if !s.isAnonymized}
+										<div class="text-[11px] text-zinc-500">{s.email}</div>
+									{/if}
 								</td>
 								<td class="px-4 py-2">
 									<a
@@ -280,15 +288,17 @@
 								</td>
 								{#if data.isAdmin}
 									<td class="px-4 py-2 text-right">
-										<button
-											type="button"
-											onclick={() => openEdit(s)}
-											title="Edit siswa"
-											aria-label="Edit siswa {s.nama}"
-											class="rounded p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
-										>
-											<Pencil class="h-3.5 w-3.5" strokeWidth={1.5} />
-										</button>
+										{#if !s.isAnonymized}
+											<button
+												type="button"
+												onclick={() => openEdit(s)}
+												title="Edit siswa"
+												aria-label="Edit siswa {s.nama}"
+												class="rounded p-1.5 text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+											>
+												<Pencil class="h-3.5 w-3.5" strokeWidth={1.5} />
+											</button>
+										{/if}
 									</td>
 								{/if}
 							</tr>

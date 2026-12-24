@@ -20,11 +20,13 @@
 
 	type UserRow = PageData['users'][number];
 	type RoleFilter = 'ALL' | 'MENTOR' | 'ADMIN' | 'SISWA';
+	type StatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
 
 	const PAGE_SIZE = 10;
 
 	let searchQuery = $state('');
 	let roleFilter = $state<RoleFilter>('ALL');
+	let statusFilter = $state<StatusFilter>('ALL');
 	let currentPage = $state(1);
 
 	let drawerOpen = $state(false);
@@ -62,6 +64,8 @@
 		const q = searchQuery.trim().toLowerCase();
 		return data.users.filter((u) => {
 			if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+			if (statusFilter === 'ACTIVE' && !u.isActive) return false;
+			if (statusFilter === 'INACTIVE' && u.isActive) return false;
 			if (!q) return true;
 			return (
 				u.nama.toLowerCase().includes(q) ||
@@ -138,6 +142,12 @@
 		{ value: 'ADMIN', label: 'Admin' },
 		{ value: 'SISWA', label: 'Siswa' }
 	];
+
+	const statusFilterOptions: { value: StatusFilter; label: string }[] = [
+		{ value: 'ALL', label: 'Semua Status' },
+		{ value: 'ACTIVE', label: 'Aktif' },
+		{ value: 'INACTIVE', label: 'Nonaktif' }
+	];
 </script>
 
 <svelte:head>
@@ -180,18 +190,33 @@
 			{/each}
 		</div>
 
-		<div class="relative w-full sm:w-64">
-			<Search
-				class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
-				strokeWidth={1.5}
+		<div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+			<Select
+				size="sm"
+				ariaLabel="Filter status"
+				options={statusFilterOptions}
+				value={statusFilter}
+				placeholder="Semua Status"
+				onchange={(val) => {
+					statusFilter = val as StatusFilter;
+					currentPage = 1;
+				}}
+				class="w-36"
 			/>
-			<input
-				type="text"
-				bind:value={searchQuery}
-				oninput={() => (currentPage = 1)}
-				placeholder="Cari nama, email, NIM..."
-				class="h-8 w-full rounded-md border border-zinc-200 bg-white pr-3 pl-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none"
-			/>
+
+			<div class="relative w-full sm:w-64">
+				<Search
+					class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+					strokeWidth={1.5}
+				/>
+				<input
+					type="text"
+					bind:value={searchQuery}
+					oninput={() => (currentPage = 1)}
+					placeholder="Cari nama, email, NIM..."
+					class="h-8 w-full rounded-md border border-zinc-200 bg-white pr-3 pl-8 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none"
+				/>
+			</div>
 		</div>
 	</div>
 
@@ -202,7 +227,7 @@
 				: 'Belum ada data user pada filter ini.'}
 		>
 			{#snippet action()}
-				{#if !searchQuery.trim() && roleFilter !== 'SISWA'}
+				{#if !searchQuery.trim() && roleFilter !== 'SISWA' && statusFilter === 'ALL'}
 					<Button type="button" variant="outline" size="sm" onclick={openCreate}>
 						<Plus class="h-3.5 w-3.5" strokeWidth={1.75} />
 						User

@@ -1,11 +1,27 @@
 <script lang="ts">
-	import { ArrowUpRight } from 'lucide-svelte';
+	import { enhance } from '$app/forms';
+	import { ArrowUpRight, ShieldOff } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
-	import { Badge, StatusDot } from '$lib/components/ui/index.js';
+	import { Badge, Button, Modal, StatusDot, toast } from '$lib/components/ui/index.js';
 	import { daysBetweenIso, formatDateId, formatDurationMonths } from '$lib/batch';
-	import type { PageData } from './$types';
+	import type { ActionData, PageData } from './$types';
 
-	let { data }: { data: PageData } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	let anonymizeOpen = $state(false);
+	let submitting = $state(false);
+
+	let lastForm: ActionData = null;
+	$effect(() => {
+		if (!form || form === lastForm) return;
+		lastForm = form;
+		if (form.success && form.message) {
+			toast.show(form.message, 'success');
+			anonymizeOpen = false;
+		} else if (form.error) {
+			toast.show(form.error, 'error');
+		}
+	});
 
 	function toneForStatus(status: string): 'success' | 'danger' | 'neutral' {
 		if (status === 'Aktif' || status === 'Berjalan') return 'success';
@@ -46,31 +62,53 @@
 		<BackLink fallback="/siswa" fallbackLabel="Siswa" />
 	</div>
 
-	<div data-page-header class="border-b border-zinc-200 pb-5">
-		<h1 class="text-xl font-semibold tracking-tight text-zinc-900">{data.student.nama}</h1>
-		<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-			<span>{data.student.email}</span>
-			<span class="text-zinc-300">·</span>
-			<a
-				href="/sekolah/{data.student.schoolId}"
-				class="text-zinc-700 hover:underline underline-offset-2"
-			>
-				{data.student.schoolNama}
-			</a>
-			{#if data.student.nisn}
-				<span class="text-zinc-300">·</span>
-				<span class="font-mono text-zinc-600 tabular-nums">NISN {data.student.nisn}</span>
-			{/if}
+	<div data-page-header class="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-200 pb-5">
+		<div>
+			<div class="flex flex-wrap items-center gap-2">
+				<h1 class="text-xl font-semibold tracking-tight text-zinc-900">{data.student.nama}</h1>
+				{#if data.isAnonymized}
+					<Badge>Anonim</Badge>
+				{/if}
+			</div>
+			<div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+				{#if !data.isAnonymized}
+					<span>{data.student.email}</span>
+					<span class="text-zinc-300">·</span>
+				{/if}
+				<a
+					href="/sekolah/{data.student.schoolId}"
+					class="text-zinc-700 hover:underline underline-offset-2"
+				>
+					{data.student.schoolNama}
+				</a>
+				{#if data.student.nisn && !data.isAnonymized}
+					<span class="text-zinc-300">·</span>
+					<span class="font-mono text-zinc-600 tabular-nums">NISN {data.student.nisn}</span>
+				{/if}
+			</div>
+
+			<div class="mt-3 flex flex-wrap items-center gap-1.5">
+				{#if data.student.kelas}
+					<Badge>Kelas {data.student.kelas}</Badge>
+				{/if}
+				{#if data.student.jurusanKode}
+					<Badge mono>{data.student.jurusanKode}</Badge>
+				{/if}
+			</div>
 		</div>
 
-		<div class="mt-3 flex flex-wrap items-center gap-1.5">
-			{#if data.student.kelas}
-				<Badge>Kelas {data.student.kelas}</Badge>
-			{/if}
-			{#if data.student.jurusanKode}
-				<Badge mono>{data.student.jurusanKode}</Badge>
-			{/if}
-		</div>
+		{#if data.canAnonymize}
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				class="text-rose-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+				onclick={() => (anonymizeOpen = true)}
+			>
+				<ShieldOff class="h-3.5 w-3.5" strokeWidth={1.5} />
+				Anonimkan Alumni
+			</Button>
+		{/if}
 	</div>
 
 	<section class="space-y-3">
@@ -134,3 +172,38 @@
 		{/if}
 	</section>
 </div>
+
+<Modal
+	bind:open={anonymizeOpen}
+	title="Anonimkan Data Alumni"
+	description={`Yakin ingin menganonimkan ${data.student.nama}? Email, NISN, password, dan akses login akan dihapus permanen. Nama, sekolah, dan jurusan tetap disimpan.`}
+	onClose={() => (anonymizeOpen = false)}
+>
+	<form
+		id="anonymize-student-form"
+		method="POST"
+		action="?/anonymize"
+		use:enhance={() => {
+			submitting = true;
+			return async ({ update }) => {
+				submitting = false;
+				await update();
+			};
+		}}
+	></form>
+
+	{#snippet footer()}
+		<Button type="button" variant="outline" size="sm" onclick={() => (anonymizeOpen = false)}>
+			Batal
+		</Button>
+		<Button
+			type="submit"
+			form="anonymize-student-form"
+			variant="destructive"
+			size="sm"
+			loading={submitting}
+		>
+			Ya, Anonimkan
+		</Button>
+	{/snippet}
+</Modal>

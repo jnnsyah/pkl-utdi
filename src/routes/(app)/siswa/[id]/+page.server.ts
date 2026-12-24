@@ -1,4 +1,4 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
@@ -10,8 +10,9 @@ import {
 	studentProfiles,
 	users
 } from '$lib/server/db/schema';
+import { anonymizeStudent, checkAnonymizeEligibility } from '$lib/server/anonymize';
 import { deriveBatchStatus, formatBatchLabel, todayWibIso } from '$lib/batch';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, parent }) => {
 	const { user } = await parent();
@@ -53,7 +54,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			tglSelesai: schoolBatches.tglSelesai,
 			catatanLabel: schoolBatches.catatanLabel,
 			batchStatus: schoolBatches.status,
-			status: pklPlacements.status
+			status: pklPlacements.status,
+			isAnonymized: pklPlacements.isAnonymized,
+			anonymizedAt: pklPlacements.anonymizedAt
 		})
 		.from(pklPlacements)
 		.innerJoin(schoolBatches, eq(pklPlacements.batchId, schoolBatches.id))
@@ -71,9 +74,36 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 		error(403, 'Akses ditolak');
 	}
 
+	const isAnonymized = placements.length > 0 && placements.every((p) => p.isAnonymized);
+	const canAnonymize =
+		isAdmin &&
+		checkAnonymizeEligibility(
+			placements.map((p) => ({ status: p.status, isAnonymized: p.isAnonymized }))
+		).eligible;
+
 	return {
 		isAdmin,
+		isAnonymized,
+		canAnonymize,
 		student,
 		placements
 	};
+};
+
+export const actions: Actions = {
+	anonymize: async ({ params, locals }) => {
+		if (!locals.user || locals.user.role !== 'ADMIN') {
+			return fail(403, { error: 'Akses ditolak.' });
+		}
+		if (!z.string().uuid().safeParse(params.id).success) {
+			return fail(404, { error: 'Siswa tidak ditemukan.' });
+		}
+
+		const result = await anonymizeStudent(params.id, locals.user.id);
+		if (!result.ok) {
+			return fail(result.status, { error: result.error });
+		}
+
+		return { success: true, message: 'Data alumni berhasil dianonimkan.' };
+	}
 };

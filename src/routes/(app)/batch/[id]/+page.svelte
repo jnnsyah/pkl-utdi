@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Upload, Download, UserPlus } from 'lucide-svelte';
+	import { Upload, Download, UserPlus, ShieldOff } from 'lucide-svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import {
+		Badge,
 		Button,
 		Drawer,
 		EmptyState,
@@ -35,6 +36,7 @@
 	let importOpen = $state(false);
 	let cancelOpen = $state(false);
 	let completeOpen = $state(false);
+	let anonymizeOpen = $state(false);
 	let submitting = $state(false);
 	let currentPage = $state(1);
 
@@ -106,6 +108,7 @@
 			addOpen = false;
 			cancelOpen = false;
 			completeOpen = false;
+			anonymizeOpen = false;
 			if (previewRows.length === 0) {
 				importOpen = false;
 			}
@@ -164,29 +167,28 @@
 					>
 						<Button type="submit" variant="outline" size="sm">Pulihkan Batch</Button>
 					</form>
-				{:else}
-					{#if data.canRestoreComplete}
-						<form
-							method="POST"
-							action="?/toggleComplete"
-							use:enhance={() => {
-								return async ({ update }) => {
-									await update();
-								};
-							}}
-						>
-							<Button type="submit" variant="outline" size="sm">Pulihkan Batch</Button>
-						</form>
-					{:else if data.batch.status === 'Berjalan' || data.batch.status === 'Terjadwal'}
+				{:else if data.batch.status === 'Selesai'}
+					{#if data.anonymizableCount > 0}
 						<Button
 							type="button"
 							variant="outline"
 							size="sm"
-							onclick={() => (completeOpen = true)}
+							class="text-rose-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+							onclick={() => (anonymizeOpen = true)}
 						>
-							Selesaikan Batch
+							<ShieldOff class="h-3.5 w-3.5" strokeWidth={1.5} />
+							Anonimkan Alumni ({data.anonymizableCount})
 						</Button>
 					{/if}
+				{:else}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onclick={() => (completeOpen = true)}
+					>
+						Selesaikan Batch
+					</Button>
 					<Button
 						type="button"
 						variant="ghost"
@@ -196,17 +198,15 @@
 					>
 						Batalkan
 					</Button>
+					<Button type="button" variant="outline" size="sm" onclick={() => (importOpen = true)}>
+						<Upload class="h-3.5 w-3.5" strokeWidth={1.5} />
+						Import XLSX
+					</Button>
+					<Button type="button" variant="primary" size="sm" onclick={() => (addOpen = true)}>
+						<UserPlus class="h-3.5 w-3.5" strokeWidth={1.75} />
+						Tambah Siswa
+					</Button>
 				{/if}
-
-				<Button type="button" variant="outline" size="sm" onclick={() => (importOpen = true)}>
-					<Upload class="h-3.5 w-3.5" strokeWidth={1.5} />
-					Import XLSX
-				</Button>
-
-				<Button type="button" variant="primary" size="sm" onclick={() => (addOpen = true)}>
-					<UserPlus class="h-3.5 w-3.5" strokeWidth={1.75} />
-					Tambah Siswa
-				</Button>
 			</div>
 		{/if}
 	</div>
@@ -235,7 +235,7 @@
 		{#if data.students.length === 0}
 			<EmptyState message="Belum ada siswa di batch ini.">
 				{#snippet action()}
-					{#if data.isAdmin}
+					{#if data.isAdmin && data.batch.status !== 'Selesai' && data.batch.status !== 'Batal'}
 						<div class="flex items-center gap-2">
 							<Button type="button" variant="outline" size="sm" onclick={() => (importOpen = true)}>
 								Import XLSX
@@ -264,13 +264,20 @@
 							{#each pagedStudents as s (s.placementId)}
 								<tr class="h-11 transition-colors hover:bg-zinc-50/70">
 									<td class="px-4 py-2">
-										<a
-											href="/siswa/{s.studentId}"
-											class="font-medium text-zinc-900 hover:underline underline-offset-2"
-										>
-											{s.nama}
-										</a>
-										<div class="text-[11px] text-zinc-500">{s.email}</div>
+										<div class="flex flex-wrap items-center gap-1.5">
+											<a
+												href="/siswa/{s.studentId}"
+												class="font-medium text-zinc-900 hover:underline underline-offset-2"
+											>
+												{s.nama}
+											</a>
+											{#if s.isAnonymized}
+												<Badge>Anonim</Badge>
+											{/if}
+										</div>
+										{#if !s.isAnonymized}
+											<div class="text-[11px] text-zinc-500">{s.email}</div>
+										{/if}
 									</td>
 									<td class="px-4 py-2 font-mono text-[11px] text-zinc-600 tabular-nums">
 										{s.nisn ?? '—'}
@@ -525,7 +532,7 @@
 <Modal
 	bind:open={completeOpen}
 	title="Selesaikan Batch"
-	description={`Yakin ingin menyelesaikan batch ${data.batch.schoolNama} (${data.batch.label})? Status batch menjadi Selesai dan seluruh siswa berstatus Aktif di batch ini akan ditandai Selesai.`}
+	description={`Yakin ingin menyelesaikan batch ${data.batch.schoolNama} (${data.batch.label})? Status batch menjadi Selesai secara permanen, seluruh siswa Aktif ditandai Selesai, dan data alumni yang tidak aktif di batch lain akan langsung dianonimkan.`}
 	onClose={() => (completeOpen = false)}
 >
 	<form
@@ -553,6 +560,41 @@
 			loading={submitting}
 		>
 			Ya, Selesaikan
+		</Button>
+	{/snippet}
+</Modal>
+
+<Modal
+	bind:open={anonymizeOpen}
+	title="Anonimkan Alumni Batch"
+	description={`Yakin ingin menganonimkan ${data.anonymizableCount} alumni di batch ${data.batch.schoolNama} (${data.batch.label})? Email, NISN, password, dan akses login akan dihapus permanen. Nama, sekolah, dan jurusan tetap disimpan.`}
+	onClose={() => (anonymizeOpen = false)}
+>
+	<form
+		id="anonymize-batch-form"
+		method="POST"
+		action="?/anonymizeAlumni"
+		use:enhance={() => {
+			submitting = true;
+			return async ({ update }) => {
+				submitting = false;
+				await update();
+			};
+		}}
+	></form>
+
+	{#snippet footer()}
+		<Button type="button" variant="outline" size="sm" onclick={() => (anonymizeOpen = false)}>
+			Batal
+		</Button>
+		<Button
+			type="submit"
+			form="anonymize-batch-form"
+			variant="destructive"
+			size="sm"
+			loading={submitting}
+		>
+			Ya, Anonimkan
 		</Button>
 	{/snippet}
 </Modal>

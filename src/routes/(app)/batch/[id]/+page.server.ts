@@ -12,6 +12,7 @@ import {
 	users
 } from '$lib/server/db/schema';
 import { hashPassword, logAudit } from '$lib/server/auth';
+import { anonymizeBatchAlumni } from '$lib/server/anonymize';
 import { deriveBatchStatus, formatBatchLabel } from '$lib/batch';
 import { generateTempPassword } from '$lib/server/students';
 import type { Actions, PageServerLoad } from './$types';
@@ -130,7 +131,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 				nisn: studentProfiles.nisn,
 				kelas: studentProfiles.kelas,
 				jurusanKode: majors.kode,
-				status: pklPlacements.status
+				status: pklPlacements.status,
+				isAnonymized: pklPlacements.isAnonymized
 			})
 			.from(pklPlacements)
 			.innerJoin(studentProfiles, eq(pklPlacements.studentId, studentProfiles.id))
@@ -145,10 +147,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 			.orderBy(asc(majors.kode))
 	]);
 
+	const anonymizableCount = students.filter(
+		(s) => s.status !== 'Aktif' && !s.isAnonymized
+	).length;
+
 	return {
 		isAdmin,
-		canRestoreComplete:
-			batch.status === 'Selesai' && deriveBatchStatus(batch.tglMulai, batch.tglSelesai) !== 'Selesai',
+		anonymizableCount,
 		batch: {
 			...batch,
 			status: derivedStatus,
@@ -178,6 +183,9 @@ export const actions: Actions = {
 
 		if (!batch) {
 			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+		if (deriveBatchStatus(batch.tglMulai, batch.tglSelesai, batch.status) === 'Selesai') {
+			return fail(400, { error: 'Batch yang sudah Selesai tidak dapat dibatalkan.' });
 		}
 
 		const nextStatus =
@@ -224,23 +232,7 @@ export const actions: Actions = {
 		const actorId = locals.user.id;
 
 		if (batch.status === 'Selesai') {
-			const naturalStatus = deriveBatchStatus(batch.tglMulai, batch.tglSelesai);
-			if (naturalStatus === 'Selesai') {
-				return fail(400, { error: 'Periode batch sudah berakhir.' });
-			}
-
-			await db
-				.update(schoolBatches)
-				.set({ status: naturalStatus })
-				.where(eq(schoolBatches.id, batchId));
-			await logAudit(actorId, 'status_change', 'school_batches', batchId, {
-				from: batch.status,
-				to: naturalStatus
-			});
-			return {
-				success: true,
-				message: `Batch dipulihkan (${naturalStatus}).`
-			};
+			return fail(400, { error: 'Batch yang sudah diselesaikan tidak dapat dipulihkan.' });
 		}
 
 		const completedCount = await db.transaction(async (tx) => {
@@ -258,19 +250,74 @@ export const actions: Actions = {
 			return updatedPlacements.length;
 		});
 
+		const { anonymizedCount, skippedActiveCount } = await anonymizeBatchAlumni(batchId, actorId);
+
 		await logAudit(actorId, 'status_change', 'school_batches', batchId, {
 			from: batch.status,
 			to: 'Selesai',
-			completedPlacementsCount: completedCount
+			completedPlacementsCount: completedCount,
+			anonymizedCount,
+			skippedActiveCount
 		});
+
+		const parts: string[] = [];
+		if (completedCount > 0) parts.push(`${completedCount} siswa ditandai Selesai`);
+		if (anonymizedCount > 0) parts.push(`${anonymizedCount} alumni dianonimkan`);
+		if (skippedActiveCount > 0) parts.push(`${skippedActiveCount} masih aktif di batch lain`);
 
 		return {
 			success: true,
-			message:
-				completedCount > 0
-					? `Batch diselesaikan (${completedCount} siswa ditandai Selesai).`
-					: 'Batch ditandai Selesai.'
+			message: parts.length > 0 ? `Batch diselesaikan (${parts.join(', ')}).` : 'Batch ditandai Selesai.'
 		};
+	},
+
+	anonymizeAlumni: async ({ params, locals }) => {
+		if (!locals.user || locals.user.role !== 'ADMIN') {
+			return fail(403, { error: 'Akses ditolak.' });
+		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+
+		const [batch] = await db
+			.select({
+				id: schoolBatches.id,
+				tglMulai: schoolBatches.tglMulai,
+				tglSelesai: schoolBatches.tglSelesai,
+				status: schoolBatches.status
+			})
+			.from(schoolBatches)
+			.where(eq(schoolBatches.id, params.id));
+
+		if (!batch) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+
+		const derivedStatus = deriveBatchStatus(batch.tglMulai, batch.tglSelesai, batch.status);
+		if (derivedStatus !== 'Selesai' && derivedStatus !== 'Batal') {
+			return fail(400, { error: 'Hanya batch yang sudah Selesai atau Batal yang dapat dianonimkan.' });
+		}
+
+		const { anonymizedCount, skippedActiveCount } = await anonymizeBatchAlumni(
+			params.id,
+			locals.user.id
+		);
+
+		if (anonymizedCount === 0) {
+			return fail(400, {
+				error:
+					skippedActiveCount > 0
+						? 'Tidak ada alumni yang dapat dianonimkan karena masih memiliki penempatan Aktif.'
+						: 'Tidak ada data alumni baru yang perlu dianonimkan.'
+			});
+		}
+
+		const msg =
+			skippedActiveCount > 0
+				? `${anonymizedCount} alumni dianonimkan (${skippedActiveCount} dilewati karena masih aktif di batch lain).`
+				: `${anonymizedCount} alumni berhasil dianonimkan.`;
+
+		return { success: true, message: msg };
 	},
 
 	addStudent: async ({ params, request, locals }) => {
@@ -287,6 +334,9 @@ export const actions: Actions = {
 			.where(eq(schoolBatches.id, params.id));
 		if (!batch) {
 			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+		if (deriveBatchStatus(batch.tglMulai, batch.tglSelesai, batch.status) === 'Selesai') {
+			return fail(400, { error: 'Batch yang sudah Selesai tidak dapat ditambah siswa.' });
 		}
 
 		const fd = await request.formData();
@@ -550,6 +600,9 @@ export const actions: Actions = {
 			.where(eq(schoolBatches.id, params.id));
 		if (!batch) {
 			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+		if (deriveBatchStatus(batch.tglMulai, batch.tglSelesai, batch.status) === 'Selesai') {
+			return fail(400, { error: 'Batch yang sudah Selesai tidak dapat diimport siswa.' });
 		}
 
 		const fd = await request.formData();
