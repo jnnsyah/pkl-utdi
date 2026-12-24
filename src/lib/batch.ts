@@ -42,6 +42,7 @@ export function deriveBatchStatus(
 	todayIso = todayWibIso()
 ): BatchStatus {
 	if (storedStatus === 'Batal') return 'Batal';
+	if (storedStatus === 'Selesai') return 'Selesai';
 	if (todayIso < tglMulai) return 'Terjadwal';
 	if (todayIso > tglSelesai) return 'Selesai';
 	return 'Berjalan';

@@ -27,11 +27,13 @@ describe('batch helpers', () => {
 		expect(formatDateId('2026-05-04')).toContain('2026');
 	});
 
-	it('derives batch status from dates unless cancelled', () => {
+	it('derives batch status from dates unless cancelled or completed early', () => {
 		expect(deriveBatchStatus('2026-12-25', '2027-02-01', null, '2026-12-23')).toBe('Terjadwal');
 		expect(deriveBatchStatus('2026-12-20', '2026-12-30', null, '2026-12-23')).toBe('Berjalan');
 		expect(deriveBatchStatus('2026-12-23', '2026-12-23', null, '2026-12-23')).toBe('Berjalan');
 		expect(deriveBatchStatus('2026-10-01', '2026-12-22', null, '2026-12-23')).toBe('Selesai');
 		expect(deriveBatchStatus('2026-12-20', '2026-12-30', 'Batal', '2026-12-23')).toBe('Batal');
+		expect(deriveBatchStatus('2026-12-20', '2026-12-30', 'Selesai', '2026-12-23')).toBe('Selesai');
+		expect(deriveBatchStatus('2026-12-25', '2027-02-01', 'Selesai', '2026-12-23')).toBe('Selesai');
 	});
 });

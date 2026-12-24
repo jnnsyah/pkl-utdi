@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
 import {
@@ -66,7 +66,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	if (!isAdmin) {
 		conditions.push(
 			and(
-				ne(schoolBatches.status, 'Batal'),
+				notInArray(schoolBatches.status, ['Batal', 'Selesai']),
 				lte(schoolBatches.tglMulai, todayIso),
 				gte(schoolBatches.tglSelesai, todayIso)
 			)
@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const visibleScope = isAdmin
 		? undefined
 		: and(
-				ne(schoolBatches.status, 'Batal'),
+				notInArray(schoolBatches.status, ['Batal', 'Selesai']),
 				lte(schoolBatches.tglMulai, todayIso),
 				gte(schoolBatches.tglSelesai, todayIso)
 			);

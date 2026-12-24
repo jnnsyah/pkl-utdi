@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, desc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
 import { pklPlacements, schools, schoolBatches } from '$lib/server/db/schema';
@@ -60,10 +60,20 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 	const todayIso = todayWibIso();
 	const statusCondition = (st: BatchStatus) => {
 		if (st === 'Batal') return eq(schoolBatches.status, 'Batal');
-		if (st === 'Terjadwal') return and(ne(schoolBatches.status, 'Batal'), gt(schoolBatches.tglMulai, todayIso));
-		if (st === 'Selesai') return and(ne(schoolBatches.status, 'Batal'), lt(schoolBatches.tglSelesai, todayIso));
+		if (st === 'Terjadwal') {
+			return and(
+				notInArray(schoolBatches.status, ['Batal', 'Selesai']),
+				gt(schoolBatches.tglMulai, todayIso)
+			);
+		}
+		if (st === 'Selesai') {
+			return or(
+				eq(schoolBatches.status, 'Selesai'),
+				and(ne(schoolBatches.status, 'Batal'), lt(schoolBatches.tglSelesai, todayIso))
+			);
+		}
 		return and(
-			ne(schoolBatches.status, 'Batal'),
+			notInArray(schoolBatches.status, ['Batal', 'Selesai']),
 			lte(schoolBatches.tglMulai, todayIso),
 			gte(schoolBatches.tglSelesai, todayIso)
 		);
@@ -101,9 +111,9 @@ export const load: PageServerLoad = async ({ parent, url }) => {
 		isAdmin
 			? db
 					.select({
-						Berjalan: sql<number>`count(*) filter (where ${schoolBatches.status} <> 'Batal' and ${schoolBatches.tglMulai} <= ${todayIso} and ${schoolBatches.tglSelesai} >= ${todayIso})::int`,
-						Terjadwal: sql<number>`count(*) filter (where ${schoolBatches.status} <> 'Batal' and ${schoolBatches.tglMulai} > ${todayIso})::int`,
-						Selesai: sql<number>`count(*) filter (where ${schoolBatches.status} <> 'Batal' and ${schoolBatches.tglSelesai} < ${todayIso})::int`,
+						Berjalan: sql<number>`count(*) filter (where ${schoolBatches.status} not in ('Batal', 'Selesai') and ${schoolBatches.tglMulai} <= ${todayIso} and ${schoolBatches.tglSelesai} >= ${todayIso})::int`,
+						Terjadwal: sql<number>`count(*) filter (where ${schoolBatches.status} not in ('Batal', 'Selesai') and ${schoolBatches.tglMulai} > ${todayIso})::int`,
+						Selesai: sql<number>`count(*) filter (where ${schoolBatches.status} = 'Selesai' or (${schoolBatches.status} <> 'Batal' and ${schoolBatches.tglSelesai} < ${todayIso}))::int`,
 						Batal: sql<number>`count(*) filter (where ${schoolBatches.status} = 'Batal')::int`
 					})
 					.from(schoolBatches)

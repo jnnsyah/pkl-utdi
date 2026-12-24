@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { and, eq, gte, ilike, lte, ne, or } from 'drizzle-orm';
+import { and, eq, gte, ilike, lte, notInArray, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { users, schools, studentProfiles, pklPlacements, schoolBatches } from '$lib/server/db/schema';
 import { todayWibIso } from '$lib/batch';
@@ -43,7 +43,7 @@ export const GET: RequestHandler = async ({ url, locals }) => {
 				isAdmin
 					? undefined
 					: and(
-							ne(schoolBatches.status, 'Batal'),
+							notInArray(schoolBatches.status, ['Batal', 'Selesai']),
 							lte(schoolBatches.tglMulai, todayIso),
 							gte(schoolBatches.tglSelesai, todayIso)
 						)

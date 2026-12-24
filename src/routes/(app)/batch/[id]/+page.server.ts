@@ -1,6 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import ExcelJS from 'exceljs';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '$lib/server/db';
 import {
@@ -147,6 +147,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 
 	return {
 		isAdmin,
+		canRestoreComplete:
+			batch.status === 'Selesai' && deriveBatchStatus(batch.tglMulai, batch.tglSelesai) !== 'Selesai',
 		batch: {
 			...batch,
 			status: derivedStatus,
@@ -192,6 +194,82 @@ export const actions: Actions = {
 		return {
 			success: true,
 			message: nextStatus === 'Batal' ? 'Batch dibatalkan.' : `Batch dipulihkan (${nextStatus}).`
+		};
+	},
+
+	toggleComplete: async ({ params, locals }) => {
+		if (!locals.user || locals.user.role !== 'ADMIN') {
+			return fail(403, { error: 'Akses ditolak.' });
+		}
+		if (!uuidSchema.safeParse(params.id).success) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+		const [batch] = await db
+			.select({
+				tglMulai: schoolBatches.tglMulai,
+				tglSelesai: schoolBatches.tglSelesai,
+				status: schoolBatches.status
+			})
+			.from(schoolBatches)
+			.where(eq(schoolBatches.id, params.id));
+
+		if (!batch) {
+			return fail(404, { error: 'Batch tidak ditemukan.' });
+		}
+		if (batch.status === 'Batal') {
+			return fail(400, { error: 'Batch yang dibatalkan tidak dapat diselesaikan.' });
+		}
+
+		const batchId = params.id;
+		const actorId = locals.user.id;
+
+		if (batch.status === 'Selesai') {
+			const naturalStatus = deriveBatchStatus(batch.tglMulai, batch.tglSelesai);
+			if (naturalStatus === 'Selesai') {
+				return fail(400, { error: 'Periode batch sudah berakhir.' });
+			}
+
+			await db
+				.update(schoolBatches)
+				.set({ status: naturalStatus })
+				.where(eq(schoolBatches.id, batchId));
+			await logAudit(actorId, 'status_change', 'school_batches', batchId, {
+				from: batch.status,
+				to: naturalStatus
+			});
+			return {
+				success: true,
+				message: `Batch dipulihkan (${naturalStatus}).`
+			};
+		}
+
+		const completedCount = await db.transaction(async (tx) => {
+			await tx
+				.update(schoolBatches)
+				.set({ status: 'Selesai' })
+				.where(eq(schoolBatches.id, batchId));
+
+			const updatedPlacements = await tx
+				.update(pklPlacements)
+				.set({ status: 'Selesai' })
+				.where(and(eq(pklPlacements.batchId, batchId), eq(pklPlacements.status, 'Aktif')))
+				.returning({ id: pklPlacements.id });
+
+			return updatedPlacements.length;
+		});
+
+		await logAudit(actorId, 'status_change', 'school_batches', batchId, {
+			from: batch.status,
+			to: 'Selesai',
+			completedPlacementsCount: completedCount
+		});
+
+		return {
+			success: true,
+			message:
+				completedCount > 0
+					? `Batch diselesaikan (${completedCount} siswa ditandai Selesai).`
+					: 'Batch ditandai Selesai.'
 		};
 	},
 

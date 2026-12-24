@@ -1,4 +1,4 @@
-import { eq, and, ne, gt, lte, gte, sql, asc } from 'drizzle-orm';
+import { eq, and, notInArray, gt, lte, gte, sql, asc } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { schools, schoolBatches, pklPlacements } from '$lib/server/db/schema';
 import { deriveBatchStatus, formatBatchLabel, todayWibIso } from '$lib/batch';
@@ -10,7 +10,7 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const todayIso = todayWibIso();
 
 	const runningWhere = and(
-		ne(schoolBatches.status, 'Batal'),
+		notInArray(schoolBatches.status, ['Batal', 'Selesai']),
 		lte(schoolBatches.tglMulai, todayIso),
 		gte(schoolBatches.tglSelesai, todayIso)
 	);
@@ -64,7 +64,12 @@ export const load: PageServerLoad = async ({ parent }) => {
 				.from(schoolBatches)
 				.innerJoin(schools, eq(schoolBatches.schoolId, schools.id))
 				.leftJoin(pklPlacements, eq(pklPlacements.batchId, schoolBatches.id))
-				.where(and(ne(schoolBatches.status, 'Batal'), gt(schoolBatches.tglMulai, todayIso)))
+				.where(
+					and(
+						notInArray(schoolBatches.status, ['Batal', 'Selesai']),
+						gt(schoolBatches.tglMulai, todayIso)
+					)
+				)
 				.groupBy(schoolBatches.id, schools.id)
 				.orderBy(asc(schoolBatches.tglMulai), asc(schools.nama))
 		: [];

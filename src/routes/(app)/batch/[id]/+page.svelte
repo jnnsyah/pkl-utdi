@@ -34,6 +34,7 @@
 	let addOpen = $state(false);
 	let importOpen = $state(false);
 	let cancelOpen = $state(false);
+	let completeOpen = $state(false);
 	let submitting = $state(false);
 	let currentPage = $state(1);
 
@@ -104,6 +105,7 @@
 			toast.show(form.message, 'success');
 			addOpen = false;
 			cancelOpen = false;
+			completeOpen = false;
 			if (previewRows.length === 0) {
 				importOpen = false;
 			}
@@ -163,6 +165,28 @@
 						<Button type="submit" variant="outline" size="sm">Pulihkan Batch</Button>
 					</form>
 				{:else}
+					{#if data.canRestoreComplete}
+						<form
+							method="POST"
+							action="?/toggleComplete"
+							use:enhance={() => {
+								return async ({ update }) => {
+									await update();
+								};
+							}}
+						>
+							<Button type="submit" variant="outline" size="sm">Pulihkan Batch</Button>
+						</form>
+					{:else if data.batch.status === 'Berjalan' || data.batch.status === 'Terjadwal'}
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onclick={() => (completeOpen = true)}
+						>
+							Selesaikan Batch
+						</Button>
+					{/if}
 					<Button
 						type="button"
 						variant="ghost"
@@ -494,6 +518,41 @@
 			loading={submitting}
 		>
 			Ya, Batalkan
+		</Button>
+	{/snippet}
+</Modal>
+
+<Modal
+	bind:open={completeOpen}
+	title="Selesaikan Batch"
+	description={`Yakin ingin menyelesaikan batch ${data.batch.schoolNama} (${data.batch.label})? Status batch menjadi Selesai dan seluruh siswa berstatus Aktif di batch ini akan ditandai Selesai.`}
+	onClose={() => (completeOpen = false)}
+>
+	<form
+		id="complete-batch-form"
+		method="POST"
+		action="?/toggleComplete"
+		use:enhance={() => {
+			submitting = true;
+			return async ({ update }) => {
+				submitting = false;
+				await update();
+			};
+		}}
+	></form>
+
+	{#snippet footer()}
+		<Button type="button" variant="outline" size="sm" onclick={() => (completeOpen = false)}>
+			Kembali
+		</Button>
+		<Button
+			type="submit"
+			form="complete-batch-form"
+			variant="primary"
+			size="sm"
+			loading={submitting}
+		>
+			Ya, Selesaikan
 		</Button>
 	{/snippet}
 </Modal>
